@@ -60,7 +60,7 @@ func (c *Client) FindChannel(ctx context.Context, handle string) (string, error)
 }
 
 // Publish submits a post for delivery. Buffer publishes it asynchronously.
-func (c *Client) Publish(ctx context.Context, channelID, text string) (string, error) {
+func (c *Client) Publish(ctx context.Context, channelID, text string, aiAssisted bool) (string, error) {
 	const mutation = `mutation($input: CreatePostInput!) {
 		createPost(input: $input) {
 			... on PostActionSuccess { post { id } }
@@ -69,7 +69,7 @@ func (c *Client) Publish(ctx context.Context, channelID, text string) (string, e
 	}`
 	input := map[string]any{
 		"channelId": channelID, "text": text, "schedulingType": "automatic",
-		"mode": "shareNow", "aiAssisted": true, "assets": []any{}, "needsApproval": false,
+		"mode": "shareNow", "aiAssisted": aiAssisted, "assets": []any{}, "needsApproval": false,
 	}
 	var result struct {
 		CreatePost struct {

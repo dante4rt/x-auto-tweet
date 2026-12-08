@@ -34,7 +34,7 @@ var blockedPostSyntax = regexp.MustCompile(`(?i)(https?://|www\.|\b[a-z0-9-]+\.[
 type draft struct {
 	Story  story
 	Text   string
-	Scores qualityScores
+	Scores *qualityScores
 }
 
 // Preview prints the post and its evidence without sending it to Buffer.
@@ -46,8 +46,10 @@ func (s *Scheduler) Preview(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s\n\nSource: %s\nJev grounding: %.3f\nJev clarity: %.3f\n",
-		d.Text, d.Story.URL, d.Scores.Grounded, d.Scores.Clear)
+	fmt.Printf("%s\n\nSource: %s\n", d.Text, d.Story.URL)
+	if d.Scores != nil {
+		fmt.Printf("Jev grounding: %.3f\nJev clarity: %.3f\n", d.Scores.Grounded, d.Scores.Clear)
+	}
 	return nil
 }
 
@@ -65,12 +67,12 @@ func (s *Scheduler) publishTrend(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	id, err := s.buffer.Publish(ctx, channelID, d.Text)
+	id, err := s.buffer.Publish(ctx, channelID, d.Text, d.Scores != nil)
 	if err != nil {
 		return err
 	}
 	slog.Info("post submitted to Buffer", "buffer_post_id", id, "text", d.Text,
-		"source", d.Story.URL, "grounding", d.Scores.Grounded, "clarity", d.Scores.Clear)
+		"source", d.Story.URL, "jev", d.Scores)
 	if err := s.history.Add(history.Entry{
 		ID: id, Text: d.Text, Category: d.Story.Category, SourceID: d.Story.ID, PostedAt: time.Now(),
 	}); err != nil {
@@ -110,6 +112,9 @@ func (s *Scheduler) makeDraft(ctx context.Context) (draft, error) {
 }
 
 func (s *Scheduler) scoreDraft(ctx context.Context, item story) (draft, error) {
+	if s.cfg.TypeSafeKey == "" {
+		return s.checkDraft(ctx, item, item.Fallback)
+	}
 	raw, err := s.gemini.Generate(ctx, trendPrompt, item.Evidence, 0.45)
 	if err != nil {
 		if item.Fallback == "" {
@@ -135,6 +140,9 @@ func (s *Scheduler) checkDraft(ctx context.Context, item story, raw string) (dra
 		slog.Info("skipping invalid or duplicate draft", "source", item.URL)
 		return draft{}, nil
 	}
+	if s.cfg.TypeSafeKey == "" {
+		return draft{Story: item, Text: text}, nil
+	}
 	scores, err := judgePost(ctx, s.cfg.TypeSafeKey, item.Evidence, text)
 	if err != nil {
 		return draft{}, err
@@ -145,7 +153,7 @@ func (s *Scheduler) checkDraft(ctx context.Context, item story, raw string) (dra
 		slog.Debug("rejected draft text", "text", text)
 		return draft{}, nil
 	}
-	return draft{Story: item, Text: text, Scores: scores}, nil
+	return draft{Story: item, Text: text, Scores: &scores}, nil
 }
 
 func formatTrendPost(raw, emoji string) string {

@@ -44,7 +44,7 @@ func TestPublish(t *testing.T) {
 			Body:       io.NopCloser(strings.NewReader(`{"data":{"createPost":{"post":{"id":"post-id"}}}}`)),
 		}, nil
 	})
-	id, err := c.Publish(t.Context(), "channel", "Market note. 👀")
+	id, err := c.Publish(t.Context(), "channel", "Market note. 👀", true)
 	if err != nil || id != "post-id" || requests != 1 {
 		t.Fatalf("Publish() = %q, %v, %d requests", id, err, requests)
 	}

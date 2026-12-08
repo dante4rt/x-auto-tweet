@@ -113,7 +113,6 @@ func Load() (*Config, error) {
 
 	v.SetDefault("history.max_entries", 500)
 	v.SetDefault("history.similarity_threshold", 0.3)
-	v.SetDefault("buffer_handle", "0xKindaSUS")
 	v.SetDefault("jev_min_score", 0.8)
 
 	// Read config file
@@ -143,16 +142,10 @@ func validate(cfg *Config) error {
 	var missing []string
 
 	if cfg.BufferAPIKey != "" {
-		if cfg.GeminiAPIKey == "" {
-			missing = append(missing, "GEMINI_API_KEY")
+		if cfg.TypeSafeKey != "" && cfg.GeminiAPIKey == "" {
+			return errors.New("GEMINI_API_KEY is required when TYPESAFE_API_KEY is set")
 		}
-		if cfg.TypeSafeKey == "" {
-			missing = append(missing, "TYPESAFE_API_KEY")
-		}
-		if len(missing) > 0 {
-			return fmt.Errorf("required env vars not set: %s", strings.Join(missing, ", "))
-		}
-		if math.IsNaN(cfg.JevMinScore) || cfg.JevMinScore <= 0 || cfg.JevMinScore > 1 {
+		if cfg.TypeSafeKey != "" && (math.IsNaN(cfg.JevMinScore) || cfg.JevMinScore <= 0 || cfg.JevMinScore > 1) {
 			return errors.New("JEV_MIN_SCORE must be greater than 0 and at most 1")
 		}
 		if strings.TrimSpace(strings.TrimPrefix(cfg.BufferHandle, "@")) == "" {

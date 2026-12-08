@@ -52,12 +52,15 @@ func main() {
 		return
 	}
 
-	geminiClient, err := gemini.NewClient(cfg.GeminiAPIKey, cfg.Gemini.Model)
-	if err != nil {
-		slog.Error("failed to create gemini client", "error", err)
-		os.Exit(1)
+	var geminiClient *gemini.Client
+	if cfg.BufferAPIKey == "" || cfg.TypeSafeKey != "" {
+		geminiClient, err = gemini.NewClient(cfg.GeminiAPIKey, cfg.Gemini.Model)
+		if err != nil {
+			slog.Error("failed to create gemini client", "error", err)
+			os.Exit(1)
+		}
+		defer geminiClient.Close()
 	}
-	defer geminiClient.Close()
 
 	var twitterClient *twitter.Client
 	var klipyClient *klipy.Client

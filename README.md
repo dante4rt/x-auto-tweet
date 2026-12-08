@@ -1,135 +1,59 @@
 # x-auto-tweet
 
-Go bot that can publish one English trend post a day to X through Buffer.
+A Go bot that submits up to one English text post per day to X through Buffer.
+It covers AI, crypto, and meme coins.
 
-## Buffer publishing
+## Set up Buffer
 
-```text
-Recent topic with activity > Gemini draft > format and duplicate checks > Jev > Buffer > X
-```
+1. Connect your X account to Buffer. Use an API key that can access one Buffer organization.
+2. Copy `.env.example` to `.env`.
+3. Set `BUFFER_API_KEY` to your Buffer API key.
+4. Set `BUFFER_HANDLE` to the X username you connected.
 
-Connect `@0xKindaSUS` to your Buffer organization. Set `BUFFER_API_KEY`,
-`GEMINI_API_KEY`, and `TYPESAFE_API_KEY` in `.env`. Use
-`BUFFER_HANDLE` to select a different X account. The bot looks up the handle
-in a single Buffer organization.
+Buffer mode works with the Buffer Free plan and uses no X API credits from your account. [Buffer API](https://buffer.com/api) · [Buffer plans](https://buffer.com/pricing)
 
-- The bot rotates through AI, crypto, and memes. It uses Hacker News votes and comments for AI and crypto.
-- For memes, it uses GeckoTerminal's six-hour Solana trending pool list. It considers Pump.fun and PumpSwap pools created in the past three days.
-- Gemini writes a short English draft. The bot adds an emoji and rejects duplicate posts.
-- Jev checks source support and clarity. Each score must meet `JEV_MIN_SCORE`, which defaults to `0.8`. If no draft passes, the bot skips posting.
-- Buffer publishes text posts. The bot records the Buffer post ID and source when Buffer accepts the post.
+## Run the bot
+
+For local use, install Go 1.25.6 or later. Run these commands from the repository root.
 
 ```bash
 go run ./cmd/bot --check-buffer # Check the connected X account
-go run ./cmd/bot --preview      # Print a draft, source, and scores
-go run ./cmd/bot --now          # Submit one post to Buffer
-go run ./cmd/bot                # Schedule one attempt per day
+go run ./cmd/bot --preview      # Print a draft and source without posting
+go run ./cmd/bot --now          # Attempt to submit one post now
+go run ./cmd/bot                # Start the daily scheduler
 ```
 
-Run `docker compose up -d --build` on an always-on host to keep the bot
-running. Compose reads `.env` at runtime and stores history in a volume.
-Each daily attempt fetches fresh data and sends one approved post to
-Buffer for immediate delivery. The bot does not queue a month of posts.
+To keep the scheduler running with Docker Compose, use `docker compose up -d --build`.
+Compose loads `.env` at runtime and saves post history in a volume.
 
-Buffer mode requires no direct X credentials or X API credits. Gemini usage
-depends on your quota. [TypeSafe bills Jev input tokens](https://help.typesafe.ai/articles/5187202169-how-much-does-jev-cost).
+## How Buffer mode works
 
-## Direct X publishing
+- The scheduler picks one time per day within the window in `config.yaml`. The default window is 09:00–22:00 in `Asia/Jakarta`.
+- The bot uses Hacker News votes and comments to select AI and crypto topics. For meme coins, it checks GeckoTerminal’s six-hour Solana ranking for recent Pump.fun and PumpSwap pools.
+- The bot writes a short post from the source, adds an emoji, and checks the post against history. If no draft passes, it skips that day’s post.
+- The bot asks Buffer to publish as soon as it accepts the post. Buffer’s scheduled posting slots do not set the time.
 
-When `BUFFER_API_KEY` is empty, the bot uses the direct X pipeline.
+### Optional Gemini and Jev
 
-```text
-Category (weighted random) → Gemini generates tweet → Humanize (strip AI artifacts)
-→ Duplicate check (Jaccard similarity) → Optional GIF (Klipy) → Post to X
-```
+Leave `TYPESAFE_API_KEY` empty to use text drawn directly from the source.
+To use Gemini drafts with Jev checks, set both `GEMINI_API_KEY` and `TYPESAFE_API_KEY`.
+Jev checks whether the source supports the draft and whether the draft is clear.
+Each score must meet `JEV_MIN_SCORE`, which defaults to `0.8`.
+TypeSafe bills for Jev input tokens. [TypeSafe pricing](https://help.typesafe.ai/articles/5187202169-how-much-does-jev-cost)
 
-- **60%** funny/meme, **30%** technical, **10%** personal tweets
-- Tweets scheduled at random times within a configurable daily window
-- GIFs attached to ~40% of funny tweets
-- History stored in JSON, checked for duplicates before posting
+## Publish directly to X
 
-## Direct X setup
+To use the X API instead of Buffer, leave `BUFFER_API_KEY` empty. Set these values in `.env`.
 
-### 1. API Keys
+| Variables | Purpose |
+| --- | --- |
+| `TWITTER_API_KEY`, `TWITTER_API_SECRET` | X OAuth 1.0a app credentials |
+| `TWITTER_ACCESS_TOKEN`, `TWITTER_ACCESS_TOKEN_SECRET` | X user credentials with Read and Write access |
+| `GEMINI_API_KEY` | Draft generation |
+| `KLIPY_API_KEY` | GIF search |
 
-| Service   | Get Key At                                                          |
-| --------- | ------------------------------------------------------------------- |
-| X/Twitter | [developer.x.com](https://developer.x.com) (OAuth 1.0a, Read+Write) |
-| Gemini    | [aistudio.google.com](https://aistudio.google.com/apikey)           |
-| Klipy     | [klipy.com/docs](https://klipy.com/docs)                            |
-
-### 2. Configure
-
-```bash
-cp .env.example .env
-# Fill in your API keys
-```
-
-> [!IMPORTANT]
-> Your X app must have **Read and Write** permissions. After changing permissions, **regenerate** your Access Token and Secret.
-
-### 3. Run
-
-```bash
-# Docker (recommended)
-docker compose up -d
-
-# Local
-go build -o bot ./cmd/bot && ./bot
-```
-
-### Test with a single tweet
-
-```bash
-# Docker
-docker compose run --rm bot --now
-
-# Local
-./bot --now
-```
-
-## Configuration
-
-Edit `config.yaml` to tune behavior:
-
-```yaml
-schedule:
-  tweets_per_day: 2
-  window_start: "09:00"
-  window_end: "22:00"
-  timezone: "Asia/Jakarta"
-  min_gap_minutes: 120
-
-content_mix:
-  funny_meme: 60
-  technical: 30
-  personal: 10
-
-gif:
-  attach_probability: 40
-  max_size_bytes: 5242880
-
-gemini:
-  model: "gemini-2.5-flash"
-  temperature: 1.2
-```
-
-> [!TIP]
-> Higher `temperature` = more creative/unpredictable tweets. Lower = safer/repetitive.
-
-## Project Structure
-
-```text
-cmd/bot/main.go          # Entry point, --now flag, signal handling
-internal/
-  config/                # Viper config (YAML + env vars)
-  scheduler/             # Daily planning, random times, pipeline orchestration
-  gemini/                # Gemini client + persona prompts + Humanize()
-  twitter/               # OAuth 1.0a tweet posting + chunked GIF upload
-  klipy/                 # Klipy GIF API search + download
-  history/               # JSON persistence + Jaccard similarity check
-```
+In direct mode, `config.yaml` controls the daily post count, topic weights, and GIF frequency. X API charges apply. [X API pricing](https://docs.x.com/x-api/getting-started/pricing)
 
 ## License
 
-MIT
+[MIT](LICENSE)

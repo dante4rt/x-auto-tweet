@@ -1,7 +1,34 @@
 # x-auto-tweet
 
+[![Go 1.25.6 or later](https://img.shields.io/badge/Go-1.25.6%2B-007D9C?logo=go&logoColor=white)](go.mod)
+[![Publishes through Buffer](https://img.shields.io/badge/Publishing-Buffer-20252C?logo=buffer&logoColor=white)](#set-up-buffer)
+[![MIT license](https://img.shields.io/badge/License-MIT-3B7252)](LICENSE)
+
 A Go bot that submits up to one English text post per day to X through Buffer.
 It covers AI, crypto, and meme coins.
+
+## How Buffer mode works
+
+```mermaid
+flowchart TD
+    Schedule["Daily schedule"] --> Trends["Find a recent trending topic"]
+    Trends -->|Source-only mode| Template["Write from source data"]
+    Trends -->|AI mode| Gemini["Draft with Gemini"]
+    Template --> Checks["Add an emoji and check for duplicates"]
+    Gemini --> Checks
+    Checks -->|AI mode| Jev["Check grounding and clarity with Jev"]
+    Checks -->|Source-only mode| Buffer["Submit to Buffer"]
+    Jev -->|Both scores pass| Buffer
+    Buffer --> X["Publish to X"]
+```
+
+The bot uses Hacker News votes and comments to find AI and crypto topics.
+For meme coins, it checks GeckoTerminal’s six-hour Solana ranking for recent
+Pump.fun and PumpSwap pools.
+
+The bot picks one time per day. The default window is **09:00–22:00 Asia/Jakarta**.
+If a draft passes the checks, the bot asks Buffer to publish it immediately.
+If no draft passes, the bot skips the day.
 
 ## Set up Buffer
 
@@ -26,14 +53,7 @@ go run ./cmd/bot                # Start the daily scheduler
 To keep the scheduler running with Docker Compose, use `docker compose up -d --build`.
 Compose loads `.env` at runtime and saves post history in a volume.
 
-## How Buffer mode works
-
-- The scheduler picks one time per day within the window in `config.yaml`. The default window is 09:00–22:00 in `Asia/Jakarta`.
-- The bot uses Hacker News votes and comments to select AI and crypto topics. For meme coins, it checks GeckoTerminal’s six-hour Solana ranking for recent Pump.fun and PumpSwap pools.
-- The bot writes a short post from the source, adds an emoji, and checks the post against history. If no draft passes, it skips that day’s post.
-- The bot asks Buffer to publish as soon as it accepts the post. Buffer’s scheduled posting slots do not set the time.
-
-### Optional Gemini and Jev
+## Use Gemini and Jev
 
 Leave `TYPESAFE_API_KEY` empty to use text drawn directly from the source.
 To use Gemini drafts with Jev checks, set both `GEMINI_API_KEY` and `TYPESAFE_API_KEY`.

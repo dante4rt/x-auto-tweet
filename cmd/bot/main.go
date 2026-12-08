@@ -8,21 +8,26 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/dantezy/x-auto-tweet/internal/buffer"
 	"github.com/dantezy/x-auto-tweet/internal/config"
 	"github.com/dantezy/x-auto-tweet/internal/gemini"
 	"github.com/dantezy/x-auto-tweet/internal/history"
-	"github.com/dantezy/x-auto-tweet/internal/scheduler"
 	"github.com/dantezy/x-auto-tweet/internal/klipy"
+	"github.com/dantezy/x-auto-tweet/internal/scheduler"
 	"github.com/dantezy/x-auto-tweet/internal/twitter"
 )
 
 func main() {
 	postNow := flag.Bool("now", false, "post one tweet immediately and exit")
+	preview := flag.Bool("preview", false, "generate and score a Buffer post without publishing")
+	checkBuffer := flag.Bool("check-buffer", false, "check the configured X channel in Buffer")
 	flag.Parse()
 
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slog.LevelInfo,
-	})))
+	logLevel := slog.LevelInfo
+	if *preview {
+		logLevel = slog.LevelDebug
+	}
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel})))
 
 	slog.Info("starting x-auto-tweet bot")
 
@@ -30,6 +35,21 @@ func main() {
 	if err != nil {
 		slog.Error("failed to load config", "error", err)
 		os.Exit(1)
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
+	if *checkBuffer {
+		if cfg.BufferAPIKey == "" {
+			slog.Error("--check-buffer requires BUFFER_API_KEY")
+			os.Exit(1)
+		}
+		if _, err := buffer.NewClient(cfg.BufferAPIKey).FindChannel(ctx, cfg.BufferHandle); err != nil {
+			slog.Error("Buffer channel check failed", "error", err)
+			os.Exit(1)
+		}
+		slog.Info("Buffer X channel ready", "handle", cfg.BufferHandle)
+		return
 	}
 
 	geminiClient, err := gemini.NewClient(cfg.GeminiAPIKey, cfg.Gemini.Model)
@@ -39,14 +59,13 @@ func main() {
 	}
 	defer geminiClient.Close()
 
-	twitterClient := twitter.NewClient(
-		cfg.Twitter.APIKey,
-		cfg.Twitter.APISecret,
-		cfg.Twitter.AccessToken,
-		cfg.Twitter.AccessTokenSecret,
-	)
-
-	klipyClient := klipy.NewClient(cfg.KlipyAPIKey)
+	var twitterClient *twitter.Client
+	var klipyClient *klipy.Client
+	if cfg.BufferAPIKey == "" {
+		twitterClient = twitter.NewClient(cfg.Twitter.APIKey, cfg.Twitter.APISecret,
+			cfg.Twitter.AccessToken, cfg.Twitter.AccessTokenSecret)
+		klipyClient = klipy.NewClient(cfg.KlipyAPIKey)
+	}
 
 	historyStore, err := history.NewStore(
 		"data/tweet_history.json",
@@ -64,8 +83,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer cancel()
+	if *preview {
+		if err := sched.Preview(ctx); err != nil {
+			slog.Error("preview failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if *postNow {
 		slog.Info("posting one tweet immediately (--now)")
@@ -73,7 +97,6 @@ func main() {
 			slog.Error("tweet failed", "error", err)
 			os.Exit(1)
 		}
-		slog.Info("tweet posted, exiting")
 		return
 	}
 

@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
+	"os"
 	"strings"
 
 	"github.com/spf13/viper"
+	"github.com/subosito/gotenv"
 )
 
 type ScheduleConfig struct {
@@ -46,17 +49,24 @@ type TwitterConfig struct {
 }
 
 type Config struct {
-	Schedule    ScheduleConfig   `mapstructure:"schedule"`
-	ContentMix  ContentMixConfig `mapstructure:"content_mix"`
-	GIF         GIFConfig        `mapstructure:"gif"`
-	Gemini      GeminiConfig     `mapstructure:"gemini"`
-	History     HistoryConfig    `mapstructure:"history"`
-	Twitter     TwitterConfig    `mapstructure:"twitter"`
-	GeminiAPIKey string          `mapstructure:"gemini_api_key"`
-	KlipyAPIKey  string          `mapstructure:"klipy_api_key"`
+	Schedule     ScheduleConfig   `mapstructure:"schedule"`
+	ContentMix   ContentMixConfig `mapstructure:"content_mix"`
+	GIF          GIFConfig        `mapstructure:"gif"`
+	Gemini       GeminiConfig     `mapstructure:"gemini"`
+	History      HistoryConfig    `mapstructure:"history"`
+	Twitter      TwitterConfig    `mapstructure:"twitter"`
+	GeminiAPIKey string           `mapstructure:"gemini_api_key"`
+	KlipyAPIKey  string           `mapstructure:"klipy_api_key"`
+	BufferAPIKey string           `mapstructure:"buffer_api_key"`
+	BufferHandle string           `mapstructure:"buffer_handle"`
+	TypeSafeKey  string           `mapstructure:"typesafe_api_key"`
+	JevMinScore  float64          `mapstructure:"jev_min_score"`
 }
 
 func Load() (*Config, error) {
+	if err := gotenv.Load(".env"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, errors.New("cannot load .env")
+	}
 	v := viper.New()
 
 	v.SetConfigName("config")
@@ -66,12 +76,16 @@ func Load() (*Config, error) {
 
 	// Bind environment variables for secrets
 	envBindings := map[string]string{
-		"twitter.api_key":            "TWITTER_API_KEY",
-		"twitter.api_secret":         "TWITTER_API_SECRET",
-		"twitter.access_token":       "TWITTER_ACCESS_TOKEN",
+		"twitter.api_key":             "TWITTER_API_KEY",
+		"twitter.api_secret":          "TWITTER_API_SECRET",
+		"twitter.access_token":        "TWITTER_ACCESS_TOKEN",
 		"twitter.access_token_secret": "TWITTER_ACCESS_TOKEN_SECRET",
-		"gemini_api_key":             "GEMINI_API_KEY",
-		"klipy_api_key":              "KLIPY_API_KEY",
+		"gemini_api_key":              "GEMINI_API_KEY",
+		"klipy_api_key":               "KLIPY_API_KEY",
+		"buffer_api_key":              "BUFFER_API_KEY",
+		"buffer_handle":               "BUFFER_HANDLE",
+		"typesafe_api_key":            "TYPESAFE_API_KEY",
+		"jev_min_score":               "JEV_MIN_SCORE",
 	}
 
 	for key, env := range envBindings {
@@ -99,6 +113,8 @@ func Load() (*Config, error) {
 
 	v.SetDefault("history.max_entries", 500)
 	v.SetDefault("history.similarity_threshold", 0.3)
+	v.SetDefault("buffer_handle", "0xKindaSUS")
+	v.SetDefault("jev_min_score", 0.8)
 
 	// Read config file
 	if err := v.ReadInConfig(); err != nil {
@@ -125,6 +141,27 @@ func Load() (*Config, error) {
 
 func validate(cfg *Config) error {
 	var missing []string
+
+	if cfg.BufferAPIKey != "" {
+		if cfg.GeminiAPIKey == "" {
+			missing = append(missing, "GEMINI_API_KEY")
+		}
+		if cfg.TypeSafeKey == "" {
+			missing = append(missing, "TYPESAFE_API_KEY")
+		}
+		if len(missing) > 0 {
+			return fmt.Errorf("required env vars not set: %s", strings.Join(missing, ", "))
+		}
+		if math.IsNaN(cfg.JevMinScore) || cfg.JevMinScore <= 0 || cfg.JevMinScore > 1 {
+			return errors.New("JEV_MIN_SCORE must be greater than 0 and at most 1")
+		}
+		if strings.TrimSpace(strings.TrimPrefix(cfg.BufferHandle, "@")) == "" {
+			return errors.New("BUFFER_HANDLE must contain an X username")
+		}
+		// One daily slot also fits configurations made before Buffer support.
+		cfg.Schedule.TweetsPerDay = 1
+		return nil
+	}
 
 	if cfg.Twitter.APIKey == "" {
 		missing = append(missing, "TWITTER_API_KEY")

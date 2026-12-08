@@ -19,6 +19,7 @@ type Entry struct {
 	Category string    `json:"category"`
 	HasGIF   bool      `json:"has_gif"`
 	PostedAt time.Time `json:"posted_at"`
+	SourceID string    `json:"source_id,omitempty"`
 }
 
 // Store persists tweet history to a JSON file and provides
@@ -119,6 +120,32 @@ func (s *Store) IsTooSimilar(text string) bool {
 		}
 	}
 
+	return false
+}
+
+func (s *Store) HasSource(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, entry := range s.entries {
+		if entry.SourceID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Store) HasPostOn(day time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	year, month, date := day.Date()
+	for _, entry := range s.entries {
+		entryYear, entryMonth, entryDay := entry.PostedAt.In(day.Location()).Date()
+		if entryYear == year && entryMonth == month && entryDay == date {
+			return true
+		}
+	}
 	return false
 }
 

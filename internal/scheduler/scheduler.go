@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/dantezy/x-auto-tweet/internal/buffer"
 	"github.com/dantezy/x-auto-tweet/internal/config"
 	"github.com/dantezy/x-auto-tweet/internal/gemini"
 	"github.com/dantezy/x-auto-tweet/internal/history"
@@ -25,6 +26,7 @@ type Scheduler struct {
 	klipy   *klipy.Client
 	history *history.Store
 	loc     *time.Location
+	buffer  *buffer.Client
 }
 
 // New creates a Scheduler with all required dependencies.
@@ -40,14 +42,18 @@ func New(
 		return nil, fmt.Errorf("loading timezone %s: %w", cfg.Schedule.Timezone, err)
 	}
 
-	return &Scheduler{
+	s := &Scheduler{
 		cfg:     cfg,
 		gemini:  geminiClient,
 		twitter: twitterClient,
 		klipy:   klipyClient,
 		history: historyStore,
 		loc:     loc,
-	}, nil
+	}
+	if cfg.BufferAPIKey != "" {
+		s.buffer = buffer.NewClient(cfg.BufferAPIKey)
+	}
+	return s, nil
 }
 
 // Run starts the scheduling loop and blocks until ctx is cancelled.
@@ -160,6 +166,9 @@ func (s *Scheduler) PostNow(ctx context.Context) error {
 
 // executeTweet runs the full tweet generation pipeline.
 func (s *Scheduler) executeTweet(ctx context.Context) error {
+	if s.buffer != nil {
+		return s.publishTrend(ctx)
+	}
 	category := s.pickCategory()
 	slog.Info("tweet category selected", "category", category)
 

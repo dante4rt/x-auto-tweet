@@ -1,0 +1,90 @@
+package buffer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+)
+
+func (c *Client) FindChannel(ctx context.Context, handle string) (string, error) {
+	handle = strings.TrimPrefix(strings.TrimSpace(handle), "@")
+	var account struct {
+		Account struct {
+			Organizations []struct{ ID string }
+		}
+	}
+	if err := c.graphQL(ctx, "{ account { organizations { id } } }", nil, &account); err != nil {
+		return "", err
+	}
+	orgs := account.Account.Organizations
+	if len(orgs) != 1 {
+		return "", fmt.Errorf("expected one Buffer organization, found %d", len(orgs))
+	}
+	var data struct {
+		Channels []struct {
+			ID, Name, Service, ExternalLink string
+			IsDisconnected, IsLocked        bool
+		}
+	}
+	const query = `query($input: ChannelsInput!) {
+		channels(input: $input) { id name service externalLink isDisconnected isLocked }
+	}`
+	vars := map[string]any{"input": map[string]string{"organizationId": orgs[0].ID}}
+	if err := c.graphQL(ctx, query, vars, &data); err != nil {
+		return "", err
+	}
+	var channelID string
+	for _, channel := range data.Channels {
+		if !strings.EqualFold(channel.Service, "twitter") && !strings.EqualFold(channel.Service, "x") {
+			continue
+		}
+		link, _ := url.Parse(channel.ExternalLink)
+		profileMatches := link != nil && strings.EqualFold(strings.Trim(link.Path, "/"), handle)
+		if !strings.EqualFold(strings.TrimPrefix(channel.Name, "@"), handle) && !profileMatches {
+			continue
+		}
+		if channel.IsDisconnected || channel.IsLocked {
+			return "", fmt.Errorf("reconnect @%s in Buffer before posting", handle)
+		}
+		if channelID != "" && channelID != channel.ID {
+			return "", fmt.Errorf("multiple Buffer channels match @%s", handle)
+		}
+		channelID = channel.ID
+	}
+	if channelID == "" {
+		return "", fmt.Errorf("connect @%s as an X channel in Buffer", handle)
+	}
+	return channelID, nil
+}
+
+// Publish submits a post for delivery. Buffer publishes it asynchronously.
+func (c *Client) Publish(ctx context.Context, channelID, text string) (string, error) {
+	const mutation = `mutation($input: CreatePostInput!) {
+		createPost(input: $input) {
+			... on PostActionSuccess { post { id } }
+			... on MutationError { message }
+		}
+	}`
+	input := map[string]any{
+		"channelId": channelID, "text": text, "schedulingType": "automatic",
+		"mode": "shareNow", "aiAssisted": true, "assets": []any{}, "needsApproval": false,
+	}
+	var result struct {
+		CreatePost struct {
+			Message string
+			Post    struct{ ID string }
+		}
+	}
+	if err := c.graphQL(ctx, mutation, map[string]any{"input": input}, &result); err != nil {
+		return "", err
+	}
+	if result.CreatePost.Message != "" {
+		return "", fmt.Errorf("Buffer rejected the post: %s", c.redact(result.CreatePost.Message))
+	}
+	if result.CreatePost.Post.ID == "" {
+		return "", errors.New("Buffer did not return a post ID")
+	}
+	return result.CreatePost.Post.ID, nil
+}

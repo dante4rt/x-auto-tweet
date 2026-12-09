@@ -25,7 +25,16 @@ history:
 # Buffer news mode: posts reacting to fresh posts from these X accounts.
 # Reads X's free public embed timeline, so no X API key is needed.
 news:
-  accounts: ["WatcherGuru"]
+  # Each run reads 3 random accounts, 10s apart, to stay under the feed's rate limit.
+  accounts:
+    - WatcherGuru     # fast breaking headlines
+    - WuBlockchain    # Asia exchange and regulation news
+    - tier10k         # terse market-moving headlines
+    - lookonchain     # on-chain whale and fund flows
+    - TheBlock__      # industry news and reporting
+    - CoinDesk        # mainstream crypto news
+    - Cointelegraph   # broad crypto news
+    - BitcoinMagazine # bitcoin news and culture
   max_age_hours: 6
   posts_per_day: 3
   quotes_per_day: 1

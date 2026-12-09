@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -47,12 +48,18 @@ func (c *Client) Recent(ctx context.Context, account string) ([]Post, error) {
 		return nil, fmt.Errorf("fetching @%s timeline: %w", account, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests || resp.Header.Get("x-rate-limit-remaining") == "0" {
+		return nil, fmt.Errorf("fetching @%s timeline: X embed feed rate limit hit; wait about 15 minutes or list fewer accounts", account)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("fetching @%s timeline: HTTP %d", account, resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return nil, err
+	}
+	if strings.HasPrefix(string(body), "Rate limit exceeded") {
+		return nil, fmt.Errorf("fetching @%s timeline: X embed feed rate limit hit; wait about 15 minutes or list fewer accounts", account)
 	}
 	return parse(body, account)
 }

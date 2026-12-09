@@ -17,8 +17,10 @@ import (
 )
 
 const (
-	categoryQuote = "news_quote"
-	categoryTake  = "news_take"
+	feedAccountsPerRun = 3
+	feedGap            = 10 * time.Second
+	categoryQuote      = "news_quote"
+	categoryTake       = "news_take"
 )
 
 const newsVoice = `You are Rama (@0xKindaSUS): web3 dev in Jakarta, Arbitrum ambassador, been in crypto long enough to be tired of hype.
@@ -95,7 +97,17 @@ func (s *Scheduler) makeNewsDraft(ctx context.Context) (newsDraft, error) {
 	now := time.Now()
 	var posts []xfeed.Post
 	var failures []error
-	for _, account := range s.cfg.News.Accounts {
+	// The free feed rate-limits per IP, so read a few random accounts, spaced out.
+	accounts := append([]string(nil), s.cfg.News.Accounts...)
+	rand.Shuffle(len(accounts), func(i, j int) { accounts[i], accounts[j] = accounts[j], accounts[i] })
+	for i, account := range accounts[:min(feedAccountsPerRun, len(accounts))] {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return newsDraft{}, ctx.Err()
+			case <-time.After(feedGap):
+			}
+		}
 		recent, err := s.feed.Recent(ctx, account)
 		if err != nil {
 			failures = append(failures, err)

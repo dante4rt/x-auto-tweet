@@ -25,7 +25,7 @@ history:
 # Buffer news mode: posts reacting to fresh posts from these X accounts.
 # Reads X's free public embed timeline, so no X API key is needed.
 news:
-  # Each run reads 3 random accounts, 10s apart, to stay under the feed's rate limit.
+  # Each run reads 1 random account to stay under the feed's rate limit.
   accounts:
     - WatcherGuru     # fast breaking headlines
     - WuBlockchain    # Asia exchange and regulation news

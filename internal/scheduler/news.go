@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	feedAccountsPerRun = 3
+	feedAccountsPerRun = 1
 	feedGap            = 10 * time.Second
 	categoryQuote      = "news_quote"
 	categoryTake       = "news_take"

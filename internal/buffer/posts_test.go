@@ -79,11 +79,11 @@ func TestPublishQuote(t *testing.T) {
 			Body:       io.NopCloser(strings.NewReader(`{"data":{"createPost":{"post":{"id":"quote-id"}}}}`)),
 		}, nil
 	})
-	id, err := c.PublishQuote(t.Context(), "channel", "123", "my take", true)
+	id, err := c.PublishQuote(t.Context(), "channel", "123", "my take", true, false)
 	if err != nil || id != "quote-id" {
 		t.Fatalf("PublishQuote() = %q, %v", id, err)
 	}
-	if _, err := c.PublishQuote(t.Context(), "channel", "", "my take", true); err == nil {
+	if _, err := c.PublishQuote(t.Context(), "channel", "", "my take", true, false); err == nil {
 		t.Fatal("PublishQuote() accepted an empty tweet ID")
 	}
 }

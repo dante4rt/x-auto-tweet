@@ -1,0 +1,43 @@
+package scheduler
+
+import (
+	"testing"
+	"time"
+
+	"github.com/dantezy/x-auto-tweet/internal/xfeed"
+)
+
+func TestCleanNewsPostRejectsSlop(t *testing.T) {
+	slop := []string{
+		`Hacker News readers are discussing "Ask HN: Is AI Skill Irrelevant?". 🤖`,
+		"MIM / SOL ranks #1 on GeckoTerminal's 6-hour Solana trending list. It trades on PumpSwap. 👀",
+		"big if true, quantum is coming for your keys and nobody is ready for it",
+		"JUST IN: bitcoin hits 49k and the timeline is losing its mind again",
+		"quantum computers vs bitcoin — the real question is who migrates first",
+		"short",
+	}
+	for _, text := range slop {
+		if got := cleanNewsPost(text); got != "" {
+			t.Errorf("cleanNewsPost(%q) accepted slop", text)
+		}
+	}
+	good := "the scary part isn't the 21 seconds. it's how many old wallets still have exposed pubkeys and nobody's moving them"
+	if cleanNewsPost(`"`+good+`"`) != good {
+		t.Errorf("cleanNewsPost rejected a human-sounding take")
+	}
+}
+
+func TestPickPostsPrefersFreshDiscussedSafePosts(t *testing.T) {
+	now := time.Date(2026, 12, 9, 14, 0, 0, 0, time.UTC)
+	posts := []xfeed.Post{
+		{ID: "old", Text: "JUST IN: something from yesterday happened", CreatedAt: now.Add(-30 * time.Hour), Replies: 9999},
+		{ID: "liked", Text: "JUST IN: $49,000 Bitcoin price update today", CreatedAt: now.Add(-1 * time.Hour), Likes: 4000, Replies: 100},
+		{ID: "argued", Text: "JUST IN: quantum estimate on bitcoin private keys", CreatedAt: now.Add(-1 * time.Hour), Likes: 1000, Replies: 600},
+		{ID: "tragic", Text: "JUST IN: famous trader died in an accident today", CreatedAt: now.Add(-1 * time.Hour), Replies: 9000},
+		{ID: "used", Text: "JUST IN: a post the bot already reacted to", CreatedAt: now.Add(-1 * time.Hour), Replies: 9000},
+	}
+	got := pickPosts(posts, now, 6*time.Hour, func(id string) bool { return id == "used" })
+	if len(got) != 2 || got[0].ID != "argued" || got[1].ID != "liked" {
+		t.Fatalf("pickPosts() order = %+v", got)
+	}
+}

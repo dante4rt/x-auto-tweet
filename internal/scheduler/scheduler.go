@@ -14,6 +14,7 @@ import (
 	"github.com/dantezy/x-auto-tweet/internal/history"
 	"github.com/dantezy/x-auto-tweet/internal/klipy"
 	"github.com/dantezy/x-auto-tweet/internal/twitter"
+	"github.com/dantezy/x-auto-tweet/internal/xfeed"
 )
 
 const maxRetries = 3
@@ -27,6 +28,7 @@ type Scheduler struct {
 	history *history.Store
 	loc     *time.Location
 	buffer  *buffer.Client
+	feed    *xfeed.Client
 }
 
 // New creates a Scheduler with all required dependencies.
@@ -52,6 +54,9 @@ func New(
 	}
 	if cfg.BufferAPIKey != "" {
 		s.buffer = buffer.NewClient(cfg.BufferAPIKey)
+	}
+	if len(cfg.News.Accounts) > 0 {
+		s.feed = xfeed.NewClient()
 	}
 	return s, nil
 }
@@ -166,6 +171,9 @@ func (s *Scheduler) PostNow(ctx context.Context) error {
 
 // executeTweet runs the full tweet generation pipeline.
 func (s *Scheduler) executeTweet(ctx context.Context) error {
+	if s.buffer != nil && s.feed != nil {
+		return s.publishNews(ctx)
+	}
 	if s.buffer != nil {
 		return s.publishTrend(ctx)
 	}

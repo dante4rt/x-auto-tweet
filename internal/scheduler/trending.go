@@ -42,6 +42,9 @@ func (s *Scheduler) Preview(ctx context.Context) error {
 	if s.buffer == nil {
 		return errors.New("--preview requires BUFFER_API_KEY")
 	}
+	if s.feed != nil {
+		return s.previewNews(ctx)
+	}
 	d, err := s.makeDraft(ctx)
 	if err != nil {
 		return err

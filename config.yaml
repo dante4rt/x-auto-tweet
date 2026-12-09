@@ -21,3 +21,12 @@ gemini:
 history:
   max_entries: 500
   similarity_threshold: 0.3
+
+# Buffer news mode: posts reacting to fresh posts from these X accounts.
+# Reads X's free public embed timeline, so no X API key is needed.
+news:
+  accounts: ["WatcherGuru"]
+  max_age_hours: 6
+  posts_per_day: 3
+  quotes_per_day: 1
+  save_as_draft: true

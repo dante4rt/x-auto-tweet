@@ -61,20 +61,30 @@ func (c *Client) FindChannel(ctx context.Context, handle string) (string, error)
 
 // Publish submits a post for delivery. Buffer publishes it asynchronously.
 func (c *Client) Publish(ctx context.Context, channelID, text string, aiAssisted bool) (string, error) {
-	return c.createPost(ctx, map[string]any{
+	return c.PublishPost(ctx, channelID, text, aiAssisted, false)
+}
+
+// PublishPost is Publish with an option to save the post as a Buffer draft.
+func (c *Client) PublishPost(ctx context.Context, channelID, text string, aiAssisted, draft bool) (string, error) {
+	input := map[string]any{
 		"channelId": channelID, "text": text, "schedulingType": "automatic",
 		"mode": "shareNow", "aiAssisted": aiAssisted, "assets": []any{}, "needsApproval": false,
-	})
+	}
+	if draft {
+		input["saveToDraft"] = true
+	}
+	return c.createPost(ctx, input)
 }
 
 // PublishQuote quotes an X post, with comment shown above the embedded post.
-func (c *Client) PublishQuote(ctx context.Context, channelID, tweetID, comment string, aiAssisted bool) (string, error) {
+// A draft waits in Buffer until someone schedules it.
+func (c *Client) PublishQuote(ctx context.Context, channelID, tweetID, comment string, aiAssisted, draft bool) (string, error) {
 	if tweetID == "" || comment == "" {
 		return "", errors.New("a quote post needs a tweet ID and a comment")
 	}
 	return c.createPost(ctx, map[string]any{
 		"channelId": channelID, "schedulingType": "automatic", "mode": "shareNow",
-		"aiAssisted": aiAssisted, "assets": []any{}, "needsApproval": false,
+		"aiAssisted": aiAssisted, "assets": []any{}, "needsApproval": false, "saveToDraft": draft,
 		"metadata": map[string]any{"twitter": map[string]any{
 			"retweet": map[string]string{"id": tweetID, "comment": comment},
 		}},

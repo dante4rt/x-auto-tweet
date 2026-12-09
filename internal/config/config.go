@@ -36,6 +36,15 @@ type GeminiConfig struct {
 	Temperature float32 `mapstructure:"temperature"`
 }
 
+// NewsConfig turns fresh posts from chosen X accounts into Buffer posts.
+type NewsConfig struct {
+	Accounts     []string `mapstructure:"accounts"`
+	MaxAgeHours  int      `mapstructure:"max_age_hours"`
+	PostsPerDay  int      `mapstructure:"posts_per_day"`
+	QuotesPerDay int      `mapstructure:"quotes_per_day"`
+	SaveAsDraft  bool     `mapstructure:"save_as_draft"`
+}
+
 type HistoryConfig struct {
 	MaxEntries          int     `mapstructure:"max_entries"`
 	SimilarityThreshold float64 `mapstructure:"similarity_threshold"`
@@ -54,6 +63,7 @@ type Config struct {
 	GIF          GIFConfig        `mapstructure:"gif"`
 	Gemini       GeminiConfig     `mapstructure:"gemini"`
 	History      HistoryConfig    `mapstructure:"history"`
+	News         NewsConfig       `mapstructure:"news"`
 	Twitter      TwitterConfig    `mapstructure:"twitter"`
 	GeminiAPIKey string           `mapstructure:"gemini_api_key"`
 	KlipyAPIKey  string           `mapstructure:"klipy_api_key"`
@@ -114,6 +124,10 @@ func Load() (*Config, error) {
 	v.SetDefault("history.max_entries", 500)
 	v.SetDefault("history.similarity_threshold", 0.3)
 	v.SetDefault("jev_min_score", 0.8)
+	v.SetDefault("news.max_age_hours", 6)
+	v.SetDefault("news.posts_per_day", 3)
+	v.SetDefault("news.quotes_per_day", 1)
+	v.SetDefault("news.save_as_draft", true)
 
 	// Read config file
 	if err := v.ReadInConfig(); err != nil {
@@ -150,6 +164,16 @@ func validate(cfg *Config) error {
 		}
 		if strings.TrimSpace(strings.TrimPrefix(cfg.BufferHandle, "@")) == "" {
 			return errors.New("BUFFER_HANDLE must contain an X username")
+		}
+		if len(cfg.News.Accounts) > 0 {
+			if cfg.GeminiAPIKey == "" {
+				return errors.New("GEMINI_API_KEY is required when news.accounts is set; the free Gemini tier is enough")
+			}
+			if cfg.News.PostsPerDay < 1 || cfg.News.MaxAgeHours < 1 || cfg.News.QuotesPerDay < 0 {
+				return errors.New("news.posts_per_day and news.max_age_hours must be at least 1, news.quotes_per_day at least 0")
+			}
+			cfg.Schedule.TweetsPerDay = cfg.News.PostsPerDay
+			return nil
 		}
 		// One daily slot also fits configurations made before Buffer support.
 		cfg.Schedule.TweetsPerDay = 1

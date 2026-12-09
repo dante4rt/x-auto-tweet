@@ -53,7 +53,7 @@ func main() {
 	}
 
 	var geminiClient *gemini.Client
-	if cfg.BufferAPIKey == "" || cfg.TypeSafeKey != "" {
+	if cfg.BufferAPIKey == "" || cfg.TypeSafeKey != "" || len(cfg.News.Accounts) > 0 {
 		geminiClient, err = gemini.NewClient(cfg.GeminiAPIKey, cfg.Gemini.Model)
 		if err != nil {
 			slog.Error("failed to create gemini client", "error", err)

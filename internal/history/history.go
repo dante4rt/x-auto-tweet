@@ -217,3 +217,19 @@ func wordSet(s string) map[string]struct{} {
 	}
 	return set
 }
+
+// CountOn returns how many entries with the given category were posted on day.
+func (s *Store) CountOn(day time.Time, category string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	year, month, date := day.Date()
+	count := 0
+	for _, entry := range s.entries {
+		y, m, d := entry.PostedAt.In(day.Location()).Date()
+		if entry.Category == category && y == year && m == month && d == date {
+			count++
+		}
+	}
+	return count
+}

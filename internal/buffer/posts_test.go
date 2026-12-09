@@ -49,3 +49,41 @@ func TestPublish(t *testing.T) {
 		t.Fatalf("Publish() = %q, %v, %d requests", id, err, requests)
 	}
 }
+
+func TestPublishQuote(t *testing.T) {
+	c := NewClient("test-key")
+	c.http.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		var body struct {
+			Variables struct {
+				Input struct {
+					ChannelID string
+					Text      *string
+					Metadata  struct {
+						Twitter struct {
+							Retweet struct{ ID, Comment string }
+						}
+					}
+				}
+			}
+		}
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			return nil, err
+		}
+		in := body.Variables.Input
+		rt := in.Metadata.Twitter.Retweet
+		if in.ChannelID != "channel" || in.Text != nil || rt.ID != "123" || rt.Comment != "my take" {
+			return nil, errors.New("unexpected Buffer quote request")
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Body:       io.NopCloser(strings.NewReader(`{"data":{"createPost":{"post":{"id":"quote-id"}}}}`)),
+		}, nil
+	})
+	id, err := c.PublishQuote(t.Context(), "channel", "123", "my take", true)
+	if err != nil || id != "quote-id" {
+		t.Fatalf("PublishQuote() = %q, %v", id, err)
+	}
+	if _, err := c.PublishQuote(t.Context(), "channel", "", "my take", true); err == nil {
+		t.Fatal("PublishQuote() accepted an empty tweet ID")
+	}
+}

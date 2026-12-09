@@ -61,16 +61,33 @@ func (c *Client) FindChannel(ctx context.Context, handle string) (string, error)
 
 // Publish submits a post for delivery. Buffer publishes it asynchronously.
 func (c *Client) Publish(ctx context.Context, channelID, text string, aiAssisted bool) (string, error) {
+	return c.createPost(ctx, map[string]any{
+		"channelId": channelID, "text": text, "schedulingType": "automatic",
+		"mode": "shareNow", "aiAssisted": aiAssisted, "assets": []any{}, "needsApproval": false,
+	})
+}
+
+// PublishQuote quotes an X post, with comment shown above the embedded post.
+func (c *Client) PublishQuote(ctx context.Context, channelID, tweetID, comment string, aiAssisted bool) (string, error) {
+	if tweetID == "" || comment == "" {
+		return "", errors.New("a quote post needs a tweet ID and a comment")
+	}
+	return c.createPost(ctx, map[string]any{
+		"channelId": channelID, "schedulingType": "automatic", "mode": "shareNow",
+		"aiAssisted": aiAssisted, "assets": []any{}, "needsApproval": false,
+		"metadata": map[string]any{"twitter": map[string]any{
+			"retweet": map[string]string{"id": tweetID, "comment": comment},
+		}},
+	})
+}
+
+func (c *Client) createPost(ctx context.Context, input map[string]any) (string, error) {
 	const mutation = `mutation($input: CreatePostInput!) {
 		createPost(input: $input) {
 			... on PostActionSuccess { post { id } }
 			... on MutationError { message }
 		}
 	}`
-	input := map[string]any{
-		"channelId": channelID, "text": text, "schedulingType": "automatic",
-		"mode": "shareNow", "aiAssisted": aiAssisted, "assets": []any{}, "needsApproval": false,
-	}
 	var result struct {
 		CreatePost struct {
 			Message string

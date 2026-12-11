@@ -17,7 +17,12 @@ import (
 	"github.com/dantezy/x-auto-tweet/internal/xfeed"
 )
 
-const maxRetries = 3
+const (
+	maxRetries = 3
+	// A failed slot retries after the X embed rate-limit window (15 min) resets.
+	slotRetries    = 3
+	slotRetryDelay = 20 * time.Minute
+)
 
 // Scheduler plans and executes daily tweets at randomized times.
 type Scheduler struct {
@@ -89,8 +94,21 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			case <-time.After(delay):
 			}
 
-			if err := s.executeTweet(ctx); err != nil {
-				slog.Error("tweet execution failed", "error", err)
+			for attempt := 1; ; attempt++ {
+				err := s.executeTweet(ctx)
+				if err == nil {
+					break
+				}
+				if attempt > slotRetries {
+					slog.Error("tweet execution failed, giving up on this slot", "error", err)
+					break
+				}
+				slog.Error("tweet execution failed, retrying", "error", err, "attempt", attempt, "retry_in", slotRetryDelay)
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(slotRetryDelay):
+				}
 			}
 		}
 

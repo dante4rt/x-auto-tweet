@@ -37,12 +37,19 @@ type GeminiConfig struct {
 }
 
 // NewsConfig turns fresh posts from chosen X accounts into Buffer posts.
+// RSSFeed is a news feed used when X posts cannot be read.
+type RSSFeed struct {
+	Name string `mapstructure:"name"`
+	URL  string `mapstructure:"url"`
+}
+
 type NewsConfig struct {
-	Accounts     []string `mapstructure:"accounts"`
-	MaxAgeHours  int      `mapstructure:"max_age_hours"`
-	PostsPerDay  int      `mapstructure:"posts_per_day"`
-	QuotesPerDay int      `mapstructure:"quotes_per_day"`
-	SaveAsDraft  bool     `mapstructure:"save_as_draft"`
+	Accounts     []string  `mapstructure:"accounts"`
+	MaxAgeHours  int       `mapstructure:"max_age_hours"`
+	PostsPerDay  int       `mapstructure:"posts_per_day"`
+	QuotesPerDay int       `mapstructure:"quotes_per_day"`
+	SaveAsDraft  bool      `mapstructure:"save_as_draft"`
+	RSSFeeds     []RSSFeed `mapstructure:"rss_feeds"`
 }
 
 type HistoryConfig struct {

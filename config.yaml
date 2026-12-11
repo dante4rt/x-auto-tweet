@@ -39,3 +39,9 @@ news:
   posts_per_day: 3
   quotes_per_day: 1
   save_as_draft: true
+  # Free fallback when the X embed feed is rate-limited. Never quoted.
+  rss_feeds:
+    - name: Cointelegraph
+      url: https://cointelegraph.com/rss
+    - name: Decrypt
+      url: https://decrypt.co/feed

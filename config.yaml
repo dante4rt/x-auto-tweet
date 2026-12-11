@@ -38,7 +38,7 @@ news:
   max_age_hours: 6
   posts_per_day: 3
   quotes_per_day: 1
-  save_as_draft: true
+  save_as_draft: false
   # Free fallback when the X embed feed is rate-limited. Never quoted.
   rss_feeds:
     - name: Cointelegraph

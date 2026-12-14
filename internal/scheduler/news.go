@@ -38,14 +38,19 @@ Never:
 - more than one emoji, or an emoji anywhere but the very end.
 - "big if true", "this is huge", "let that sink in", "buckle up", "game changer", "wild", "not financial advice", "here's the thing", "in a world where".
 - price predictions, buy or sell advice, shilling a token.
+- mocking a named person, hack victims, or people who lost money. readers mute or report that.
+- engagement bait like "agree?", "thoughts?", "who else", "retweet if", "drop your".
 - starting with "JUST IN" or copying the headline.
 
 Length: 60 to 240 characters. Return only the post text.`
 
+// Shapes aim at replies and quotes (weight 5 each vs like 0.708 in xai-org/x-algorithm).
+// The builder question is listed twice so it is picked more often.
 var newsShapes = []string{
-	"Shape: a confident hot take people will want to argue with.",
+	"Shape: a specific, confident take that someone who knows the topic will want to correct or add to.",
 	"Shape: one genuine question to builders that has a real answer. Give your own lean in a few words.",
-	"Shape: the dev or security angle nobody in the replies will mention.",
+	"Shape: one genuine question to builders that has a real answer. Give your own lean in a few words.",
+	"Shape: the dev or security angle nobody in the replies will mention, ending on the open part people can argue.",
 	"Shape: dry, deadpan, one or two lines. Funny only if it lands without trying.",
 }
 
@@ -56,7 +61,7 @@ var quoteContext = "Your text appears above the quoted post, so readers see the 
 // Words in a source post that make it unsafe or pointless to react to.
 var skipSource = regexp.MustCompile(`(?i)\b(dies|died|dead|death|killed|shooting|crash victims|rip|giveaway|sign up|airdrop|sponsored|buy now|link in bio)\b`)
 
-var sloppy = regexp.MustCompile(`(?i)(big if true|this is huge|let that sink in|buckle up|game[ -]?changer|here'?s the thing|in a world where|not financial advice|nfa\b|delve|testament|unprecedented|just in\b|—|;|#\w|@\w|https?://|\bwild\b)`)
+var sloppy = regexp.MustCompile(`(?i)(big if true|this is huge|let that sink in|buckle up|game[ -]?changer|here'?s the thing|in a world where|not financial advice|nfa\b|delve|testament|unprecedented|just in\b|—|;|#\w|@\w|https?://|\bwild\b|\bagree\?|thoughts\?|who else|retweet if|drop your)`)
 
 var emoji = regexp.MustCompile(`[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]`)
 

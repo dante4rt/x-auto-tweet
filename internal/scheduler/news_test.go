@@ -16,6 +16,7 @@ func TestCleanNewsPostRejectsSlop(t *testing.T) {
 		"JUST IN: bitcoin hits 49k and the timeline is losing its mind again",
 		"quantum computers vs bitcoin — the real question is who migrates first",
 		"short",
+		"rollups still settle on a multisig and nobody seems to care about it. thoughts?",
 	}
 	for _, text := range slop {
 		if got := cleanNewsPost(text); got != "" {

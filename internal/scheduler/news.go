@@ -30,10 +30,12 @@ Voice:
 - lowercase is fine. contractions. plain words. mix one short and one longer sentence.
 - have an actual opinion or a sharp question. never just restate the news.
 - bring something the headline lacks: a dev or security angle, a second-order effect, history, or a dry joke.
+- one emoji at the very end is fine when it adds tone (😭 💀 🫠 👀 🤡). most posts have none.
 - treat claims as claims. if the source says "estimates" or "reports", don't present it as fact.
 
 Never:
-- hashtags, @mentions, links, emojis, em dashes, semicolons.
+- hashtags, @mentions, links, em dashes, semicolons.
+- more than one emoji, or an emoji anywhere but the very end.
 - "big if true", "this is huge", "let that sink in", "buckle up", "game changer", "wild", "not financial advice", "here's the thing", "in a world where".
 - price predictions, buy or sell advice, shilling a token.
 - starting with "JUST IN" or copying the headline.
@@ -58,6 +60,9 @@ var sloppy = regexp.MustCompile(`(?i)(big if true|this is huge|let that sink in|
 
 var emoji = regexp.MustCompile(`[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]`)
 
+// trailingEmoji matches one emoji, with optional variation selector, ending the post.
+var trailingEmoji = regexp.MustCompile(`\s*[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]\x{FE0F}?$`)
+
 func engagementScore(p xfeed.Post) float64 {
 	// Weights follow xai-org/x-algorithm: reply and quote 5.0, repost 1.0, like 0.708.
 	return 5*float64(p.Replies+p.Quotes) + float64(p.Reposts) + 0.708*float64(p.Likes)
@@ -81,7 +86,7 @@ func pickPosts(posts []xfeed.Post, now time.Time, maxAge time.Duration, used fun
 func cleanNewsPost(raw string) string {
 	text := strings.Join(strings.Fields(strings.Trim(strings.TrimSpace(raw), `"`)), " ")
 	n := utf8.RuneCountInString(text)
-	if n < 40 || n > 260 || sloppy.MatchString(text) || emoji.MatchString(text) {
+	if n < 40 || n > 260 || sloppy.MatchString(text) || emoji.MatchString(trailingEmoji.ReplaceAllString(text, "")) {
 		return ""
 	}
 	return text

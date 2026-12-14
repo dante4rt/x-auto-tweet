@@ -9,7 +9,8 @@ import (
 
 func TestCleanNewsPostRejectsSlop(t *testing.T) {
 	slop := []string{
-		`Hacker News readers are discussing "Ask HN: Is AI Skill Irrelevant?". 🤖`,
+		"two emojis is already too many for a take about leverage traders 💀😭",
+		"the 🤡 emoji in the middle of a sentence reads like a bot wrote this post",
 		"MIM / SOL ranks #1 on GeckoTerminal's 6-hour Solana trending list. It trades on PumpSwap. 👀",
 		"big if true, quantum is coming for your keys and nobody is ready for it",
 		"JUST IN: bitcoin hits 49k and the timeline is losing its mind again",
@@ -24,6 +25,10 @@ func TestCleanNewsPostRejectsSlop(t *testing.T) {
 	good := "the scary part isn't the 21 seconds. it's how many old wallets still have exposed pubkeys and nobody's moving them"
 	if cleanNewsPost(`"`+good+`"`) != good {
 		t.Errorf("cleanNewsPost rejected a human-sounding take")
+	}
+	withEmoji := "vitalik rediscovering the chargeback is the most tradfi thing i've seen all week 💀"
+	if cleanNewsPost(withEmoji) != withEmoji {
+		t.Errorf("cleanNewsPost rejected a single trailing emoji")
 	}
 }
 

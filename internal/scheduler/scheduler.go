@@ -270,23 +270,23 @@ func (s *Scheduler) executeTweet(ctx context.Context) error {
 	return nil
 }
 
-// attachGIF generates a search query, finds a GIF, downloads it, and uploads to Twitter.
-func (s *Scheduler) attachGIF(ctx context.Context, tweetText string) (string, error) {
+// findGIF asks Gemini for a search query and returns a matching Klipy GIF under the size limit.
+func (s *Scheduler) findGIF(ctx context.Context, tweetText string) (*klipy.GIFResult, error) {
 	queryPrompt := fmt.Sprintf(gemini.GIFQueryPrompt, tweetText)
 	query, err := s.gemini.Generate(ctx, "You generate short GIF search queries.", queryPrompt, 0.8)
 	if err != nil {
-		return "", fmt.Errorf("generating gif query: %w", err)
+		return nil, fmt.Errorf("generating gif query: %w", err)
 	}
 
 	slog.Info("gif search query generated", "query", query)
 
 	results, err := s.klipy.SearchGIF(ctx, query, 5)
 	if err != nil {
-		return "", fmt.Errorf("searching gifs: %w", err)
+		return nil, fmt.Errorf("searching gifs: %w", err)
 	}
 
 	if len(results) == 0 {
-		return "", fmt.Errorf("no gifs found for query: %s", query)
+		return nil, fmt.Errorf("no gifs found for query: %s", query)
 	}
 
 	// Pick a random GIF from results that's under the size limit.
@@ -299,7 +299,16 @@ func (s *Scheduler) attachGIF(ctx context.Context, tweetText string) (string, er
 		}
 	}
 	if selected == nil {
-		return "", fmt.Errorf("all gifs exceed size limit of %d bytes", s.cfg.GIF.MaxSizeBytes)
+		return nil, fmt.Errorf("all gifs exceed size limit of %d bytes", s.cfg.GIF.MaxSizeBytes)
+	}
+	return selected, nil
+}
+
+// attachGIF finds a GIF, downloads it, and uploads it to Twitter.
+func (s *Scheduler) attachGIF(ctx context.Context, tweetText string) (string, error) {
+	selected, err := s.findGIF(ctx, tweetText)
+	if err != nil {
+		return "", err
 	}
 
 	gifData, err := s.klipy.DownloadGIF(ctx, selected.URL)

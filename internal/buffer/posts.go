@@ -61,14 +61,19 @@ func (c *Client) FindChannel(ctx context.Context, handle string) (string, error)
 
 // Publish submits a post for delivery. Buffer publishes it asynchronously.
 func (c *Client) Publish(ctx context.Context, channelID, text string, aiAssisted bool) (string, error) {
-	return c.PublishPost(ctx, channelID, text, aiAssisted, false)
+	return c.PublishPost(ctx, channelID, text, "", aiAssisted, false)
 }
 
-// PublishPost is Publish with an option to save the post as a Buffer draft.
-func (c *Client) PublishPost(ctx context.Context, channelID, text string, aiAssisted, draft bool) (string, error) {
+// PublishPost is Publish with an optional image or GIF URL and an option to
+// save the post as a Buffer draft.
+func (c *Client) PublishPost(ctx context.Context, channelID, text, mediaURL string, aiAssisted, draft bool) (string, error) {
+	assets := []any{}
+	if mediaURL != "" {
+		assets = append(assets, map[string]any{"image": map[string]string{"url": mediaURL}})
+	}
 	input := map[string]any{
 		"channelId": channelID, "text": text, "schedulingType": "automatic",
-		"mode": "shareNow", "aiAssisted": aiAssisted, "assets": []any{}, "needsApproval": false,
+		"mode": "shareNow", "aiAssisted": aiAssisted, "assets": assets, "needsApproval": false,
 	}
 	if draft {
 		input["saveToDraft"] = true

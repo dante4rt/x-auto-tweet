@@ -198,7 +198,7 @@ func (s *Scheduler) publishNews(ctx context.Context) error {
 		category = categoryQuote
 		id, err = s.buffer.PublishQuote(ctx, channelID, d.Source.ID, d.Text, true, draft)
 	} else {
-		id, err = s.buffer.PublishPost(ctx, channelID, d.Text, true, draft)
+		id, err = s.buffer.PublishPost(ctx, channelID, d.Text, s.newsGIFURL(ctx, d.Text), true, draft)
 	}
 	if err != nil {
 		return err
@@ -224,4 +224,18 @@ func (s *Scheduler) previewNews(ctx context.Context) error {
 	}
 	fmt.Printf("%s\n\nMode: %s\nSource: %s %s\n", d.Text, mode, d.Source.Author, d.Source.ID)
 	return nil
+}
+
+// newsGIFURL returns a Klipy GIF URL for a take, or "" when none is attached.
+// A GIF failure never blocks the post.
+func (s *Scheduler) newsGIFURL(ctx context.Context, text string) string {
+	if s.klipy == nil || rand.Intn(100) >= s.cfg.GIF.AttachProbability {
+		return ""
+	}
+	gif, err := s.findGIF(ctx, text)
+	if err != nil {
+		slog.Warn("gif lookup failed, posting without gif", "error", err)
+		return ""
+	}
+	return gif.URL
 }

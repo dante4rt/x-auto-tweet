@@ -87,3 +87,39 @@ func TestPublishQuote(t *testing.T) {
 		t.Fatal("PublishQuote() accepted an empty tweet ID")
 	}
 }
+
+func TestPublishPostAttachesMedia(t *testing.T) {
+	type asset struct {
+		Image struct{ URL string }
+	}
+	var got [][]asset
+	c := NewClient("test-key")
+	c.http.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		var body struct {
+			Variables struct {
+				Input struct{ Assets []asset }
+			}
+		}
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			return nil, err
+		}
+		got = append(got, body.Variables.Input.Assets)
+		return &http.Response{
+			StatusCode: 200,
+			Body:       io.NopCloser(strings.NewReader(`{"data":{"createPost":{"post":{"id":"post-id"}}}}`)),
+		}, nil
+	})
+	const gif = "https://static.klipy.com/x.gif"
+	if _, err := c.PublishPost(t.Context(), "channel", "take", gif, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.PublishPost(t.Context(), "channel", "take", "", true, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(got[0]) != 1 || got[0][0].Image.URL != gif {
+		t.Errorf("with media: assets = %+v, want one image with %s", got[0], gif)
+	}
+	if len(got[1]) != 0 {
+		t.Errorf("without media: assets = %+v, want none", got[1])
+	}
+}

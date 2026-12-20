@@ -52,7 +52,7 @@ func parseRSS(body []byte, source string) ([]Post, error) {
 	}
 	var posts []Post
 	for _, item := range feed.Items {
-		created, err := time.Parse(time.RFC1123Z, strings.TrimSpace(item.PubDate))
+		created, err := parsePubDate(item.PubDate)
 		if err != nil {
 			continue
 		}
@@ -71,4 +71,14 @@ func parseRSS(body []byte, source string) ([]Post, error) {
 		posts = append(posts, Post{ID: "rss:" + id, Author: source, Text: text, CreatedAt: created})
 	}
 	return posts, nil
+}
+
+// parsePubDate accepts numeric offsets ("+0000") and zone names ("GMT"), which feeds mix.
+func parsePubDate(raw string) (time.Time, error) {
+	raw = strings.TrimSpace(raw)
+	created, err := time.Parse(time.RFC1123Z, raw)
+	if err != nil {
+		created, err = time.Parse(time.RFC1123, raw)
+	}
+	return created, err
 }

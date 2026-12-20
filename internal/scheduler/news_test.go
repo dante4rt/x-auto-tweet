@@ -47,3 +47,24 @@ func TestPickPostsPrefersFreshDiscussedSafePosts(t *testing.T) {
 		t.Fatalf("pickPosts() order = %+v", got)
 	}
 }
+
+func TestPickRSSFallsBackToOlderNewsOnQuietDays(t *testing.T) {
+	now := time.Date(2026, 12, 20, 5, 0, 0, 0, time.UTC)
+	text := "Some long enough crypto headline for the filter"
+	news := []xfeed.Post{
+		{ID: "rss:old", Text: text, CreatedAt: now.Add(-31 * time.Hour)},
+		{ID: "rss:newer", Text: text, CreatedAt: now.Add(-15 * time.Hour)},
+		{ID: "rss:ancient", Text: text, CreatedAt: now.Add(-100 * time.Hour)},
+	}
+	none := func(string) bool { return false }
+
+	got := pickRSS(news, now, 6*time.Hour, none)
+	if len(got) != 2 || got[0].ID != "rss:newer" || got[1].ID != "rss:old" {
+		t.Fatalf("quiet day: got %+v, want newer then old, ancient dropped", got)
+	}
+
+	fresh := append(news, xfeed.Post{ID: "rss:fresh", Text: text, CreatedAt: now.Add(-1 * time.Hour)})
+	if got := pickRSS(fresh, now, 6*time.Hour, none); len(got) != 1 || got[0].ID != "rss:fresh" {
+		t.Fatalf("busy day: got %+v, want only the fresh item", got)
+	}
+}

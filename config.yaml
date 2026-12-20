@@ -45,3 +45,7 @@ news:
       url: https://cointelegraph.com/rss
     - name: Decrypt
       url: https://decrypt.co/feed
+    - name: The Block
+      url: https://www.theblock.co/rss.xml
+    - name: The Defiant
+      url: https://thedefiant.io/api/feed

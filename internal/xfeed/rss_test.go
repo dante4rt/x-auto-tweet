@@ -21,3 +21,12 @@ func TestParseRSSReadsCointelegraph(t *testing.T) {
 		t.Fatalf("first post = %+v", p)
 	}
 }
+
+func TestParseRSSAcceptsZoneNameDates(t *testing.T) {
+	body := []byte(`<rss><channel><item><title>Defi headline here for the test</title>` +
+		`<guid>https://thedefiant.io/a</guid><pubDate>Sun, 20 Dec 2026 01:54:11 GMT</pubDate></item></channel></rss>`)
+	posts, err := parseRSS(body, "The Defiant")
+	if err != nil || len(posts) != 1 || posts[0].CreatedAt.IsZero() {
+		t.Fatalf("parseRSS() = %+v, %v; want one dated post", posts, err)
+	}
+}

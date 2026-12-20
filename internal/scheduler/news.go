@@ -19,6 +19,7 @@ import (
 const (
 	feedAccountsPerRun = 1
 	feedGap            = 10 * time.Second
+	staleRSSMaxAge     = 72 * time.Hour
 	categoryQuote      = "news_quote"
 	categoryTake       = "news_take"
 )
@@ -87,6 +88,17 @@ func pickPosts(posts []xfeed.Post, now time.Time, maxAge time.Duration, used fun
 	return fresh
 }
 
+// pickRSS returns unused RSS items, newest first. Weekends can leave every feed
+// older than maxAge, so it then widens to staleRSSMaxAge: older news beats no post.
+func pickRSS(news []xfeed.Post, now time.Time, maxAge time.Duration, used func(string) bool) []xfeed.Post {
+	candidates := pickPosts(news, now, maxAge, used)
+	if len(candidates) == 0 {
+		candidates = pickPosts(news, now, staleRSSMaxAge, used)
+	}
+	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].CreatedAt.After(candidates[j].CreatedAt) })
+	return candidates
+}
+
 // cleanNewsPost normalizes model output and returns "" when it reads as slop.
 func cleanNewsPost(raw string) string {
 	text := strings.Join(strings.Fields(strings.Trim(strings.TrimSpace(raw), `"`)), " ")
@@ -138,8 +150,7 @@ func (s *Scheduler) makeNewsDraft(ctx context.Context) (newsDraft, error) {
 			}
 			news = append(news, items...)
 		}
-		candidates = pickPosts(news, now, maxAge, s.history.HasSource)
-		sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].CreatedAt.After(candidates[j].CreatedAt) })
+		candidates = pickRSS(news, now, maxAge, s.history.HasSource)
 		if len(candidates) > 0 {
 			slog.Warn("no X post available, using RSS news", "errors", errors.Join(failures...))
 		}

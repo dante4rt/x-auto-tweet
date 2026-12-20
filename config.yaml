@@ -55,3 +55,13 @@ news:
       url: https://www.marktechpost.com/feed/
     - name: Ars Technica AI
       url: https://arstechnica.com/ai/feed/
+    - name: U.Today
+      url: https://u.today/rss
+    - name: CryptoPotato
+      url: https://cryptopotato.com/feed/
+    - name: AMBCrypto
+      url: https://ambcrypto.com/feed/
+    - name: BeInCrypto
+      url: https://beincrypto.com/feed/
+    - name: Cryptonews
+      url: https://cryptonews.com/news/feed/

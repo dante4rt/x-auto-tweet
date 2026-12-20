@@ -49,3 +49,9 @@ news:
       url: https://www.theblock.co/rss.xml
     - name: The Defiant
       url: https://thedefiant.io/api/feed
+    - name: The Decoder
+      url: https://the-decoder.com/feed/
+    - name: MarkTechPost
+      url: https://www.marktechpost.com/feed/
+    - name: Ars Technica AI
+      url: https://arstechnica.com/ai/feed/

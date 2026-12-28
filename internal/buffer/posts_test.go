@@ -205,6 +205,7 @@ func TestPublishReportsWhetherThePostMayExist(t *testing.T) {
 	created := func(typename string) string {
 		return `{"data":{"createPost":{"__typename":"` + typename + `","message":"no"}}}`
 	}
+	failed := func(errs string) string { return `{"data":null,"errors":[` + errs + `]}` }
 	tests := []struct {
 		name        string
 		status      int
@@ -223,6 +224,14 @@ func TestPublishReportsWhetherThePostMayExist(t *testing.T) {
 		{"unexpected error", 200, created("UnexpectedError"), nil, true},
 		{"limit reached", 200, created("LimitReachedError"), nil, false},
 		{"invalid input", 200, created("InvalidInputError"), nil, false},
+		{"UNAUTHORIZED", 200, failed(`{"extensions":{"code":"UNAUTHORIZED"}}`), nil, false},
+		{"FORBIDDEN", 200, failed(`{"path":["createPost"],"extensions":{"code":"FORBIDDEN"}}`), nil, false},
+		{"NOT_FOUND", 200, failed(`{"extensions":{"code":"NOT_FOUND"}}`), nil, false},
+		{"RATE_LIMIT_EXCEEDED", 200, failed(`{"extensions":{"code":"RATE_LIMIT_EXCEEDED"}}`), nil, false},
+		{"UNEXPECTED", 200, failed(`{"extensions":{"code":"UNEXPECTED"}}`), nil, true},
+		{"no error code", 200, failed(`{"message":"oops"}`), nil, true},
+		{"refusal mixed with a fault", 200, failed(`{"extensions":{"code":"FORBIDDEN"}},{"extensions":{"code":"UNEXPECTED"}}`), nil, true},
+		{"created post cannot be read back", 200, failed(`{"path":["createPost","post","id"],"extensions":{"code":"FORBIDDEN"}}`), nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -10,8 +10,7 @@ import (
 	"strings"
 )
 
-func (c *Client) FindChannel(ctx context.Context, handle string) (string, error) {
-	handle = strings.TrimPrefix(strings.TrimSpace(handle), "@")
+func (c *Client) organizationID(ctx context.Context) (string, error) {
 	var account struct {
 		Account struct {
 			Organizations []struct{ ID string }
@@ -24,6 +23,15 @@ func (c *Client) FindChannel(ctx context.Context, handle string) (string, error)
 	if len(orgs) != 1 {
 		return "", fmt.Errorf("expected one Buffer organization, found %d", len(orgs))
 	}
+	return orgs[0].ID, nil
+}
+
+func (c *Client) FindChannel(ctx context.Context, handle string) (string, error) {
+	handle = strings.TrimPrefix(strings.TrimSpace(handle), "@")
+	orgID, err := c.organizationID(ctx)
+	if err != nil {
+		return "", err
+	}
 	var data struct {
 		Channels []struct {
 			ID, Name, Service, ExternalLink string
@@ -33,7 +41,7 @@ func (c *Client) FindChannel(ctx context.Context, handle string) (string, error)
 	const query = `query($input: ChannelsInput!) {
 		channels(input: $input) { id name service externalLink isDisconnected isLocked }
 	}`
-	vars := map[string]any{"input": map[string]string{"organizationId": orgs[0].ID}}
+	vars := map[string]any{"input": map[string]string{"organizationId": orgID}}
 	if err := c.graphQL(ctx, query, vars, &data); err != nil {
 		return "", err
 	}
@@ -73,12 +81,19 @@ func (c *Client) Publish(ctx context.Context, channelID, text string, aiAssisted
 }
 
 // PublishPost is Publish with an optional image or GIF URL and an option to
-// save the post as a Buffer draft. If Buffer rejects the media, it posts the text alone.
+// save the post as a Buffer draft. If the media fails, it posts the text alone.
 func (c *Client) PublishPost(ctx context.Context, channelID, text, mediaURL string, aiAssisted, draft bool) (string, error) {
 	assets := []any{}
-	// shortcut: Buffer removes media URLs on 2027-04-14, upload the file and send its asset id before then.
 	if mediaURL != "" {
-		assets = append(assets, map[string]any{"image": map[string]string{"url": mediaURL}})
+		assetID, err := c.uploadMedia(ctx, mediaURL)
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if err != nil {
+			slog.Warn("media upload failed, posting text only", "error", err)
+		} else {
+			assets = append(assets, map[string]any{"image": map[string]string{"id": assetID}})
+		}
 	}
 	input := map[string]any{
 		"channelId": channelID, "text": text, "schedulingType": "automatic",
@@ -88,7 +103,7 @@ func (c *Client) PublishPost(ctx context.Context, channelID, text, mediaURL stri
 		input["saveToDraft"] = true
 	}
 	id, err := c.createPost(ctx, input)
-	if mediaURL != "" && errors.Is(err, errRejected) {
+	if len(assets) > 0 && errors.Is(err, errRejected) {
 		slog.Warn("Buffer rejected the post with media, posting text only", "error", err)
 		input["assets"] = []any{}
 		return c.createPost(ctx, input)

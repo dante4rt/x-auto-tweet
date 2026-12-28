@@ -90,39 +90,19 @@ func TestPublishQuote(t *testing.T) {
 	}
 }
 
-func TestPublishPostAttachesMedia(t *testing.T) {
-	type asset struct {
-		Image struct{ URL string }
-	}
-	var got [][]asset
+func TestPublishPostWithoutMediaSkipsTheUpload(t *testing.T) {
 	c := NewClient("test-key")
+	requests := 0
 	c.http.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
-		var body struct {
-			Variables struct {
-				Input struct{ Assets []asset }
-			}
+		requests++
+		body, err := io.ReadAll(req.Body)
+		if err != nil || !strings.Contains(string(body), `"assets":[]`) {
+			return nil, errors.New("want a createPost request with no assets")
 		}
-		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
-			return nil, err
-		}
-		got = append(got, body.Variables.Input.Assets)
-		return &http.Response{
-			StatusCode: 200,
-			Body:       io.NopCloser(strings.NewReader(`{"data":{"createPost":{"post":{"id":"post-id"}}}}`)),
-		}, nil
+		return jsonResponse(200, `{"data":{"createPost":{"post":{"id":"post-id"}}}}`), nil
 	})
-	const gif = "https://static.klipy.com/x.gif"
-	if _, err := c.PublishPost(t.Context(), "channel", "take", gif, true, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.PublishPost(t.Context(), "channel", "take", "", true, false); err != nil {
-		t.Fatal(err)
-	}
-	if len(got[0]) != 1 || got[0][0].Image.URL != gif {
-		t.Errorf("with media: assets = %+v, want one image with %s", got[0], gif)
-	}
-	if len(got[1]) != 0 {
-		t.Errorf("without media: assets = %+v, want none", got[1])
+	if _, err := c.PublishPost(t.Context(), "channel", "take", "", true, false); err != nil || requests != 1 {
+		t.Fatalf("PublishPost() = %v after %d requests", err, requests)
 	}
 }
 
@@ -161,7 +141,7 @@ func TestFindChannelAfterHandleRename(t *testing.T) {
 }
 
 func TestPublishPostWhenMediaFails(t *testing.T) {
-	const gif = "https://static.klipy.com/x.gif"
+	const gif = testGIF
 	tests := []struct {
 		name, media string
 		status      int
@@ -181,18 +161,16 @@ func TestPublishPostWhenMediaFails(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			calls := 0
 			c := NewClient("test-key")
-			c.http.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
-				calls++
-				body, err := io.ReadAll(req.Body)
-				if err != nil {
-					return nil, err
-				}
-				status, reply := tt.status, tt.reply
-				if tt.media != "" && !strings.Contains(string(body), gif) {
-					status, reply = 200, `{"data":{"createPost":{"post":{"id":"text-id"}}}}`
-				}
-				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(reply))}, nil
-			})
+			c.http.Transport = &fakeBuffer{
+				uploadStatus: 200, uploadReply: `{"id":"asset-id","status":"ready"}`,
+				onPost: func(body string) *http.Response {
+					calls++
+					if tt.media != "" && !strings.Contains(body, "asset-id") {
+						return jsonResponse(200, `{"data":{"createPost":{"post":{"id":"text-id"}}}}`)
+					}
+					return jsonResponse(tt.status, tt.reply)
+				},
+			}
 			id, err := c.PublishPost(t.Context(), "channel", "take", tt.media, true, false)
 			if calls != tt.wantCalls || (err != nil) != tt.wantErr || (!tt.wantErr && id != "text-id") {
 				t.Fatalf("PublishPost() = %q, %v after %d calls", id, err, calls)

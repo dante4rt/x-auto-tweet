@@ -56,12 +56,13 @@ func outcomeUnknown(err error) bool {
 }
 
 type Client struct {
-	key  string
-	http *http.Client
+	key       string
+	http      *http.Client
+	pollDelay time.Duration
 }
 
 func NewClient(key string) *Client {
-	return &Client{key: key, http: &http.Client{Timeout: 15 * time.Second}}
+	return &Client{key: key, http: &http.Client{Timeout: 15 * time.Second}, pollDelay: 5 * time.Second}
 }
 
 func (c *Client) redact(message string) string {

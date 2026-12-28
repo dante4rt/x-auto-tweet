@@ -36,7 +36,7 @@ If no draft passes, the bot skips the day.
 2. Copy `.env.example` to `.env`.
 3. Set `BUFFER_API_KEY` to your Buffer API key.
 4. Set `BUFFER_HANDLE` to the X username you connected. If you rename the account, update this value and run `docker compose up -d --force-recreate`. `docker compose restart` keeps the old value.
-5. Optional: set `KLIPY_API_KEY` to attach GIFs to news posts. `gif.attach_probability` in `config.yaml` sets how often, in percent.
+5. Optional: set `KLIPY_API_KEY` to attach GIFs to news posts. `gif.attach_probability` in `config.yaml` sets how often, in percent. GIFs also need a Buffer API key with the `assets:read` and `assets:write` permissions. Keys created before December 3, 2026 lack them, so create a new key in [Buffer settings](https://publish.buffer.com/settings/api).
 
 Buffer mode works with the Buffer Free plan and uses no X API credits from your account. [Buffer API](https://buffer.com/api) · [Buffer plans](https://buffer.com/pricing)
 

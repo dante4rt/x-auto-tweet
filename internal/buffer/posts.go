@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"strings"
 )
@@ -126,18 +127,27 @@ func (c *Client) createPost(ctx context.Context, input map[string]any) (string, 
 		}
 	}
 	if err := c.graphQL(ctx, mutation, map[string]any{"input": input}, &result); err != nil {
+		if errors.Is(err, statusError(http.StatusBadRequest)) {
+			return "", fmt.Errorf("%w: %w", errRejected, err)
+		}
+		if outcomeUnknown(err) {
+			return "", fmt.Errorf("%w: %w", ErrOutcomeUnknown, err)
+		}
 		return "", err
 	}
 	if result.CreatePost.Message != "" {
 		message := c.redact(result.CreatePost.Message)
-		// Other error types can follow a fault after the post was created.
-		if result.CreatePost.Typename == "InvalidInputError" {
+		switch result.CreatePost.Typename {
+		case "InvalidInputError":
 			return "", fmt.Errorf("%w: %s", errRejected, message)
+		case "NotFoundError", "UnauthorizedError", "LimitReachedError":
+			return "", fmt.Errorf("Buffer refused the post: %s", message)
+		default:
+			return "", fmt.Errorf("%w: %s", ErrOutcomeUnknown, message)
 		}
-		return "", fmt.Errorf("Buffer could not create the post: %s", message)
 	}
 	if result.CreatePost.Post.ID == "" {
-		return "", errors.New("Buffer did not return a post ID")
+		return "", fmt.Errorf("%w: no post ID returned", ErrOutcomeUnknown)
 	}
 	return result.CreatePost.Post.ID, nil
 }

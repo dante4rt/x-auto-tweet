@@ -1,9 +1,11 @@
 package buffer
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -194,6 +196,46 @@ func TestPublishPostWhenMediaFails(t *testing.T) {
 			id, err := c.PublishPost(t.Context(), "channel", "take", tt.media, true, false)
 			if calls != tt.wantCalls || (err != nil) != tt.wantErr || (!tt.wantErr && id != "text-id") {
 				t.Fatalf("PublishPost() = %q, %v after %d calls", id, err, calls)
+			}
+		})
+	}
+}
+
+func TestPublishReportsWhetherThePostMayExist(t *testing.T) {
+	created := func(typename string) string {
+		return `{"data":{"createPost":{"__typename":"` + typename + `","message":"no"}}}`
+	}
+	tests := []struct {
+		name        string
+		status      int
+		reply       string
+		err         error
+		wantUnknown bool
+	}{
+		{"timeout", 0, "", context.DeadlineExceeded, true},
+		{"connection never opened", 0, "", &net.OpError{Op: "dial", Err: errors.New("refused")}, false},
+		{"connection lost", 0, "", &net.OpError{Op: "read", Err: errors.New("reset")}, true},
+		{"server error", 502, "", nil, true},
+		{"rate limited", 429, "", nil, false},
+		{"bad key", 401, "", nil, false},
+		{"unreadable reply", 200, "<html>", nil, true},
+		{"missing post ID", 200, `{"data":{"createPost":{"__typename":"PostActionSuccess"}}}`, nil, true},
+		{"unexpected error", 200, created("UnexpectedError"), nil, true},
+		{"limit reached", 200, created("LimitReachedError"), nil, false},
+		{"invalid input", 200, created("InvalidInputError"), nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := NewClient("test-key")
+			c.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+				if tt.err != nil {
+					return nil, tt.err
+				}
+				return &http.Response{StatusCode: tt.status, Body: io.NopCloser(strings.NewReader(tt.reply))}, nil
+			})
+			_, err := c.Publish(t.Context(), "channel", "take", true)
+			if err == nil || errors.Is(err, ErrOutcomeUnknown) != tt.wantUnknown {
+				t.Fatalf("Publish() error = %v, want unknown outcome = %v", err, tt.wantUnknown)
 			}
 		})
 	}

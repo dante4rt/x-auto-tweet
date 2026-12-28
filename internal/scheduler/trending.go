@@ -71,17 +71,13 @@ func (s *Scheduler) publishTrend(ctx context.Context) error {
 		return err
 	}
 	id, err := s.buffer.Publish(ctx, channelID, d.Text, d.Scores != nil)
-	if err != nil {
-		return err
+	if err == nil {
+		slog.Info("post submitted to Buffer", "buffer_post_id", id, "text", d.Text,
+			"source", d.Story.URL, "jev", d.Scores)
 	}
-	slog.Info("post submitted to Buffer", "buffer_post_id", id, "text", d.Text,
-		"source", d.Story.URL, "jev", d.Scores)
-	if err := s.history.Add(history.Entry{
+	return s.recordPost(history.Entry{
 		ID: id, Text: d.Text, Category: d.Story.Category, SourceID: d.Story.ID, PostedAt: time.Now(),
-	}); err != nil {
-		return fmt.Errorf("Buffer accepted post %s but history could not be saved: %w", id, err)
-	}
-	return nil
+	}, err)
 }
 
 func (s *Scheduler) makeDraft(ctx context.Context) (draft, error) {

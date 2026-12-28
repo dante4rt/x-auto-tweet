@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -14,6 +15,23 @@ import (
 
 // errRejected marks a request Buffer refused, so no post was created.
 var errRejected = errors.New("rejected by Buffer")
+
+// ErrOutcomeUnknown marks a failed publish that may still have created the post.
+var ErrOutcomeUnknown = errors.New("Buffer may have created the post")
+
+type statusError int
+
+func (e statusError) Error() string { return fmt.Sprintf("Buffer returned HTTP %d", int(e)) }
+
+// outcomeUnknown reports whether Buffer may have acted on a request that failed with err.
+func outcomeUnknown(err error) bool {
+	var status statusError
+	if errors.As(err, &status) {
+		return status >= http.StatusInternalServerError
+	}
+	var opErr *net.OpError
+	return !(errors.As(err, &opErr) && opErr.Op == "dial")
+}
 
 type Client struct {
 	key  string
@@ -45,11 +63,8 @@ func (c *Client) graphQL(ctx context.Context, query string, variables map[string
 		return fmt.Errorf("calling Buffer: %w", err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusBadRequest {
-		return fmt.Errorf("Buffer returned HTTP 400: %w", errRejected)
-	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Buffer returned HTTP %d", resp.StatusCode)
+		return statusError(resp.StatusCode)
 	}
 	var result struct {
 		Data   json.RawMessage

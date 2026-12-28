@@ -211,17 +211,13 @@ func (s *Scheduler) publishNews(ctx context.Context) error {
 	} else {
 		id, err = s.buffer.PublishPost(ctx, channelID, d.Text, s.newsGIFURL(ctx, d.Text), true, draft)
 	}
-	if err != nil {
-		return err
+	if err == nil {
+		slog.Info("news post submitted to Buffer", "buffer_post_id", id, "quote", d.Quote,
+			"draft", draft, "source", d.Source.Author, "source_id", d.Source.ID, "text", d.Text)
 	}
-	slog.Info("news post submitted to Buffer", "buffer_post_id", id, "quote", d.Quote,
-		"draft", draft, "source", d.Source.Author, "source_id", d.Source.ID, "text", d.Text)
-	if err := s.history.Add(history.Entry{
+	return s.recordPost(history.Entry{
 		ID: id, Text: d.Text, Category: category, SourceID: d.Source.ID, PostedAt: time.Now(),
-	}); err != nil {
-		return fmt.Errorf("Buffer accepted post %s but history could not be saved: %w", id, err)
-	}
-	return nil
+	}, err)
 }
 
 func (s *Scheduler) previewNews(ctx context.Context) error {

@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand"
@@ -94,21 +95,8 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			case <-time.After(delay):
 			}
 
-			for attempt := 1; ; attempt++ {
-				err := s.executeTweet(ctx)
-				if err == nil {
-					break
-				}
-				if attempt > slotRetries {
-					slog.Error("tweet execution failed, giving up on this slot", "error", err)
-					break
-				}
-				slog.Error("tweet execution failed, retrying", "error", err, "attempt", attempt, "retry_in", slotRetryDelay)
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case <-time.After(slotRetryDelay):
-				}
+			if err := runSlot(ctx, slotRetryDelay, s.executeTweet); err != nil {
+				return err
 			}
 		}
 
@@ -126,6 +114,46 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-time.After(sleepUntilMidnight):
 		}
 	}
+}
+
+// errMayBePosted marks a failure after which another attempt could post twice.
+var errMayBePosted = errors.New("not retrying, the post may be live")
+
+// runSlot retries post until it succeeds, runs out of attempts, or may have posted.
+// It returns an error only when ctx is cancelled.
+func runSlot(ctx context.Context, retryDelay time.Duration, post func(context.Context) error) error {
+	for attempt := 1; ; attempt++ {
+		err := post(ctx)
+		if err == nil {
+			return nil
+		}
+		if attempt > slotRetries || errors.Is(err, errMayBePosted) {
+			slog.Error("tweet execution failed, giving up on this slot", "error", err)
+			return nil
+		}
+		slog.Error("tweet execution failed, retrying", "error", err, "attempt", attempt, "retry_in", retryDelay)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retryDelay):
+		}
+	}
+}
+
+// recordPost saves a Buffer post to history, including one Buffer may have created
+// despite publishErr. Any error after that point tells runSlot not to retry.
+func (s *Scheduler) recordPost(entry history.Entry, publishErr error) error {
+	if publishErr != nil {
+		if !errors.Is(publishErr, buffer.ErrOutcomeUnknown) {
+			return publishErr
+		}
+		entry.ID = "unconfirmed"
+		publishErr = fmt.Errorf("%w: %w", errMayBePosted, publishErr)
+	}
+	if err := s.history.Add(entry); err != nil {
+		return errors.Join(publishErr, fmt.Errorf("%w: saving history for post %s: %w", errMayBePosted, entry.ID, err))
+	}
+	return publishErr
 }
 
 // planDay generates random tweet times for today within the configured window.

@@ -157,3 +157,42 @@ func TestFindChannelAfterHandleRename(t *testing.T) {
 		t.Errorf("error %q lists a channel that is not on X", err)
 	}
 }
+
+func TestPublishPostWhenMediaFails(t *testing.T) {
+	const gif = "https://static.klipy.com/x.gif"
+	tests := []struct {
+		name, media string
+		status      int
+		reply       string
+		wantCalls   int
+		wantErr     bool
+	}{
+		{"rejected media falls back to text", gif, 200, `{"data":{"createPost":{"message":"bad image"}}}`, 2, false},
+		{"invalid media input falls back to text", gif, 400, ``, 2, false},
+		// The post may exist after a server error, so a second call could duplicate it.
+		{"server error is not repeated", gif, 502, ``, 1, true},
+		{"rejected text is not repeated", "", 200, `{"data":{"createPost":{"message":"bad text"}}}`, 1, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			c := NewClient("test-key")
+			c.http.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+				calls++
+				body, err := io.ReadAll(req.Body)
+				if err != nil {
+					return nil, err
+				}
+				status, reply := tt.status, tt.reply
+				if tt.media != "" && !strings.Contains(string(body), gif) {
+					status, reply = 200, `{"data":{"createPost":{"post":{"id":"text-id"}}}}`
+				}
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(reply))}, nil
+			})
+			id, err := c.PublishPost(t.Context(), "channel", "take", tt.media, true, false)
+			if calls != tt.wantCalls || (err != nil) != tt.wantErr || (!tt.wantErr && id != "text-id") {
+				t.Fatalf("PublishPost() = %q, %v after %d calls", id, err, calls)
+			}
+		})
+	}
+}

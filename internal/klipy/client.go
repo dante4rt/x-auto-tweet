@@ -3,6 +3,7 @@ package klipy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,6 +14,9 @@ import (
 )
 
 const baseURL = "https://api.klipy.com/api/v1"
+
+// minPerPage is the smallest page size the search endpoint accepts.
+const minPerPage = 8
 
 // GIFResult holds the URL and file size of a single GIF from the Klipy API.
 type GIFResult struct {
@@ -74,13 +78,22 @@ func NewClient(appKey string) *Client {
 	}
 }
 
+// withoutURL drops the request URL from an error, because its path holds the API key.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
+}
+
 // SearchGIF queries the Klipy search endpoint and returns matching GIF results.
 func (c *Client) SearchGIF(ctx context.Context, query string, limit int) ([]GIFResult, error) {
 	endpoint := fmt.Sprintf("%s/%s/gifs/search", baseURL, c.appKey)
 
 	params := url.Values{}
 	params.Set("q", query)
-	params.Set("per_page", strconv.Itoa(limit))
+	params.Set("per_page", strconv.Itoa(max(limit, minPerPage)))
 	params.Set("customer_id", "x-auto-tweet")
 	params.Set("format_filter", "gif")
 
@@ -88,14 +101,14 @@ func (c *Client) SearchGIF(ctx context.Context, query string, limit int) ([]GIFR
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("klipy: creating search request: %w", err)
+		return nil, fmt.Errorf("klipy: creating search request: %w", withoutURL(err))
 	}
 
 	slog.DebugContext(ctx, "klipy: searching GIFs", slog.String("query", query), slog.Int("limit", limit))
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("klipy: search request failed: %w", err)
+		return nil, fmt.Errorf("klipy: search request failed: %w", withoutURL(err))
 	}
 	defer resp.Body.Close()
 

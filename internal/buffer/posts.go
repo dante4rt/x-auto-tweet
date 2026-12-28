@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 )
@@ -71,9 +72,10 @@ func (c *Client) Publish(ctx context.Context, channelID, text string, aiAssisted
 }
 
 // PublishPost is Publish with an optional image or GIF URL and an option to
-// save the post as a Buffer draft.
+// save the post as a Buffer draft. If Buffer rejects the media, it posts the text alone.
 func (c *Client) PublishPost(ctx context.Context, channelID, text, mediaURL string, aiAssisted, draft bool) (string, error) {
 	assets := []any{}
+	// shortcut: Buffer removes media URLs on 2027-04-14, upload the file and send its asset id before then.
 	if mediaURL != "" {
 		assets = append(assets, map[string]any{"image": map[string]string{"url": mediaURL}})
 	}
@@ -84,7 +86,13 @@ func (c *Client) PublishPost(ctx context.Context, channelID, text, mediaURL stri
 	if draft {
 		input["saveToDraft"] = true
 	}
-	return c.createPost(ctx, input)
+	id, err := c.createPost(ctx, input)
+	if mediaURL != "" && errors.Is(err, errRejected) {
+		slog.Warn("Buffer rejected the post with media, posting text only", "error", err)
+		input["assets"] = []any{}
+		return c.createPost(ctx, input)
+	}
+	return id, err
 }
 
 // PublishQuote quotes an X post, with comment shown above the embedded post.
@@ -119,7 +127,7 @@ func (c *Client) createPost(ctx context.Context, input map[string]any) (string, 
 		return "", err
 	}
 	if result.CreatePost.Message != "" {
-		return "", fmt.Errorf("Buffer rejected the post: %s", c.redact(result.CreatePost.Message))
+		return "", fmt.Errorf("%w: %s", errRejected, c.redact(result.CreatePost.Message))
 	}
 	if result.CreatePost.Post.ID == "" {
 		return "", errors.New("Buffer did not return a post ID")

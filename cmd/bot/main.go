@@ -63,11 +63,13 @@ func main() {
 	}
 
 	var twitterClient *twitter.Client
-	var klipyClient *klipy.Client
 	if cfg.BufferAPIKey == "" {
 		twitterClient = twitter.NewClient(cfg.Twitter.APIKey, cfg.Twitter.APISecret,
 			cfg.Twitter.AccessToken, cfg.Twitter.AccessTokenSecret)
-		klipyClient = klipy.NewClient(cfg.KlipyAPIKey)
+	}
+	klipyClient := newKlipyClient(cfg)
+	if klipyClient == nil {
+		slog.Warn("GIFs are off: set KLIPY_API_KEY to attach them")
 	}
 
 	historyStore, err := history.NewStore(
@@ -113,4 +115,12 @@ func main() {
 		slog.Error("scheduler exited with error", "error", err)
 		os.Exit(1)
 	}
+}
+
+// newKlipyClient returns nil, which turns GIFs off, when no Klipy key is set.
+func newKlipyClient(cfg *config.Config) *klipy.Client {
+	if cfg.KlipyAPIKey == "" {
+		return nil
+	}
+	return klipy.NewClient(cfg.KlipyAPIKey)
 }

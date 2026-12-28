@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 )
+
+// errRejected marks a request Buffer refused, so no post was created.
+var errRejected = errors.New("rejected by Buffer")
 
 type Client struct {
 	key  string
@@ -41,6 +45,9 @@ func (c *Client) graphQL(ctx context.Context, query string, variables map[string
 		return fmt.Errorf("calling Buffer: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusBadRequest {
+		return fmt.Errorf("Buffer returned HTTP 400: %w", errRejected)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("Buffer returned HTTP %d", resp.StatusCode)
 	}

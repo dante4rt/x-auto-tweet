@@ -113,21 +113,28 @@ func (c *Client) PublishQuote(ctx context.Context, channelID, tweetID, comment s
 func (c *Client) createPost(ctx context.Context, input map[string]any) (string, error) {
 	const mutation = `mutation($input: CreatePostInput!) {
 		createPost(input: $input) {
+			__typename
 			... on PostActionSuccess { post { id } }
 			... on MutationError { message }
 		}
 	}`
 	var result struct {
 		CreatePost struct {
-			Message string
-			Post    struct{ ID string }
+			Typename string `json:"__typename"`
+			Message  string
+			Post     struct{ ID string }
 		}
 	}
 	if err := c.graphQL(ctx, mutation, map[string]any{"input": input}, &result); err != nil {
 		return "", err
 	}
 	if result.CreatePost.Message != "" {
-		return "", fmt.Errorf("%w: %s", errRejected, c.redact(result.CreatePost.Message))
+		message := c.redact(result.CreatePost.Message)
+		// Other error types can follow a fault after the post was created.
+		if result.CreatePost.Typename == "InvalidInputError" {
+			return "", fmt.Errorf("%w: %s", errRejected, message)
+		}
+		return "", fmt.Errorf("Buffer could not create the post: %s", message)
 	}
 	if result.CreatePost.Post.ID == "" {
 		return "", errors.New("Buffer did not return a post ID")

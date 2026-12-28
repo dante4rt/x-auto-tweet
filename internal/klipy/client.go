@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -114,7 +115,7 @@ func (c *Client) SearchGIF(ctx context.Context, query string, limit int) ([]GIFR
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("klipy: search returned status %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("klipy: search returned status %d: %s", resp.StatusCode, strings.ReplaceAll(string(body), c.appKey, "[redacted]"))
 	}
 
 	var searchResp searchResponse

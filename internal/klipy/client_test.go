@@ -42,3 +42,18 @@ func TestSearchGIFErrorsHideTheKey(t *testing.T) {
 		t.Errorf("error leaks the API key: %v", err)
 	}
 }
+
+func TestSearchGIFStatusErrorsHideTheKey(t *testing.T) {
+	c := NewClient("secret-key")
+	c.httpClient.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		body := "no route for " + req.URL.Path
+		return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	_, err := c.SearchGIF(t.Context(), "tired dev", 8)
+	if err == nil || !strings.Contains(err.Error(), "404") {
+		t.Fatalf("SearchGIF() error = %v, want status 404", err)
+	}
+	if strings.Contains(err.Error(), "secret-key") {
+		t.Errorf("error leaks the API key: %v", err)
+	}
+}

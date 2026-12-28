@@ -167,11 +167,13 @@ func TestPublishPostWhenMediaFails(t *testing.T) {
 		wantCalls   int
 		wantErr     bool
 	}{
-		{"rejected media falls back to text", gif, 200, `{"data":{"createPost":{"message":"bad image"}}}`, 2, false},
+		{"rejected media falls back to text", gif, 200, `{"data":{"createPost":{"__typename":"InvalidInputError","message":"bad image"}}}`, 2, false},
 		{"invalid media input falls back to text", gif, 400, ``, 2, false},
-		// The post may exist after a server error, so a second call could duplicate it.
+		// The post may exist after these errors, so a second call could duplicate it.
+		{"unexpected error is not repeated", gif, 200, `{"data":{"createPost":{"__typename":"UnexpectedError","message":"oops"}}}`, 1, true},
+		{"legacy API error is not repeated", gif, 200, `{"data":{"createPost":{"__typename":"RestProxyError","message":"oops"}}}`, 1, true},
 		{"server error is not repeated", gif, 502, ``, 1, true},
-		{"rejected text is not repeated", "", 200, `{"data":{"createPost":{"message":"bad text"}}}`, 1, true},
+		{"rejected text is not repeated", "", 200, `{"data":{"createPost":{"__typename":"InvalidInputError","message":"bad text"}}}`, 1, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

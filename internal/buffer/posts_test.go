@@ -123,3 +123,37 @@ func TestPublishPostAttachesMedia(t *testing.T) {
 		t.Errorf("without media: assets = %+v, want none", got[1])
 	}
 }
+
+func TestFindChannelAfterHandleRename(t *testing.T) {
+	c := NewClient("test-key")
+	c.http.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(req.Body)
+		if err != nil {
+			return nil, err
+		}
+		reply := `{"data":{"account":{"organizations":[{"id":"org"}]}}}`
+		if strings.Contains(string(body), "ChannelsInput") {
+			reply = `{"data":{"channels":[
+				{"id":"li","name":"someone","service":"linkedin"},
+				{"id":"x","name":"new_name","service":"twitter","externalLink":"https://x.com/new_name"}]}}`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(reply))}, nil
+	})
+
+	if id, err := c.FindChannel(t.Context(), "@NEW_NAME"); err != nil || id != "x" {
+		t.Fatalf("FindChannel(new handle) = %q, %v", id, err)
+	}
+	// Posting to another account by guess would be worse than not posting.
+	id, err := c.FindChannel(t.Context(), "old_name")
+	if err == nil || id != "" {
+		t.Fatalf("FindChannel(old handle) = %q, %v; want an error", id, err)
+	}
+	for _, want := range []string{"@old_name", "@new_name", "BUFFER_HANDLE"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %s", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "someone") {
+		t.Errorf("error %q lists a channel that is not on X", err)
+	}
+}

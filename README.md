@@ -35,7 +35,7 @@ If no draft passes, the bot skips the day.
 1. Connect your X account to Buffer. Use an API key that can access one Buffer organization.
 2. Copy `.env.example` to `.env`.
 3. Set `BUFFER_API_KEY` to your Buffer API key.
-4. Set `BUFFER_HANDLE` to the X username you connected.
+4. Set `BUFFER_HANDLE` to the X username you connected. If you rename the account, update this value and run `docker compose up -d --force-recreate`. `docker compose restart` keeps the old value.
 
 Buffer mode works with the Buffer Free plan and uses no X API credits from your account. [Buffer API](https://buffer.com/api) · [Buffer plans](https://buffer.com/pricing)
 

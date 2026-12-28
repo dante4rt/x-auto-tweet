@@ -24,7 +24,7 @@ const (
 	categoryTake       = "news_take"
 )
 
-const newsVoice = `You are Rama (@0xKindaSUS): web3 dev in Jakarta, Arbitrum ambassador, been in crypto long enough to be tired of hype.
+const newsVoice = `You are Rama: web3 dev in Jakarta, Arbitrum ambassador, been in crypto long enough to be tired of hype.
 You write one X post reacting to a news post. Sound like a person typing on their phone, not a brand.
 
 Voice:

@@ -36,10 +36,12 @@ func (c *Client) FindChannel(ctx context.Context, handle string) (string, error)
 		return "", err
 	}
 	var channelID string
+	var connected []string
 	for _, channel := range data.Channels {
 		if !strings.EqualFold(channel.Service, "twitter") && !strings.EqualFold(channel.Service, "x") {
 			continue
 		}
+		connected = append(connected, "@"+strings.TrimPrefix(channel.Name, "@"))
 		link, _ := url.Parse(channel.ExternalLink)
 		profileMatches := link != nil && strings.EqualFold(strings.Trim(link.Path, "/"), handle)
 		if !strings.EqualFold(strings.TrimPrefix(channel.Name, "@"), handle) && !profileMatches {
@@ -52,6 +54,10 @@ func (c *Client) FindChannel(ctx context.Context, handle string) (string, error)
 			return "", fmt.Errorf("multiple Buffer channels match @%s", handle)
 		}
 		channelID = channel.ID
+	}
+	if channelID == "" && len(connected) > 0 {
+		return "", fmt.Errorf("no X channel in Buffer matches @%s, found %s; if the account was renamed, set BUFFER_HANDLE to the new username and recreate the container",
+			handle, strings.Join(connected, ", "))
 	}
 	if channelID == "" {
 		return "", fmt.Errorf("connect @%s as an X channel in Buffer", handle)
